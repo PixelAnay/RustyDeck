@@ -1447,7 +1447,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M3.7 Keep screen on, immersive mode, orientation, volume keys paging.
 - [x] M3.8 Renderer crash recovery and safe graphics fallback.
 - [x] M3.9 Emulator smoke test (API 24) in CI.
-- [ ] M3.10 End-to-end on the owner's phone: plug in, panel shows live CPU. Measure APK size.
+- [x] M3.10 End-to-end on the owner's phone: plug in, panel shows live CPU. Measure APK size.
 
 ### M4. Editor v1 and onboarding
 - [ ] M4.1 (learn) Editor shell: routes, theme following the system, local session bootstrap.

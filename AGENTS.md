@@ -187,7 +187,7 @@ Newest first. One entry per working session. Keep entries short.
 - M3.10 mostly done on a moto g54 (Android 15, WebView 158): agent in real mode linked the phone over USB, one
   session, real media/volume/CPU on screen, a media.playPause tap reached the PC. Cold start 936 ms.
   Fixed: a deleted `adb reverse` rule was never restored while linked (now re-verified each 15 s, tested).
-  STILL TO DO for M3.10: physical unplug/replug test, 8 h soak is M8.6.
+  Unplug/replug re-linked by itself (agent log + live data after rotation). APK: debug 2.09 MB, release 371 KB. M3.10 done; the 8 h soak is M8.6.
 - Known defects: panel grid fills about two thirds of the portrait width and the Volume widget is clipped; agent
   working set reached 34.7 MB in real mode with a session (budget 35 MB); wire traffic 1.65 KB/s on four sys.*
   topics (budget 1 KB/s for the home page, not measured).
