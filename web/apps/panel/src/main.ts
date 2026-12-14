@@ -1,7 +1,7 @@
 import './polyfill';
 import { mount } from 'svelte';
 import { applyTheme, resolveTheme } from '@rustydeck/ui';
-import { createFormatters } from '@rustydeck/sdk';
+import { createFormatters, type PhoneBridge } from '@rustydeck/sdk';
 import '@rustydeck/ui/fonts.css';
 import '@rustydeck/ui/tokens.css';
 import '@rustydeck/ui/base.css';
@@ -48,7 +48,8 @@ async function boot(): Promise<void> {
     session,
     i18n,
     fmt,
-    bridge: null,
+    // The Android shell exposes the whole bridge (bridge.ts) on this object. Browsers have none.
+    bridge: (window.RustyDeckNative as unknown as PhoneBridge | undefined) ?? null,
     openSetup: () => {},
     attention: () => {}
   };

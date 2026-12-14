@@ -10,6 +10,9 @@ export interface PanelDeps {
   openSetup(target: string): void;
   /** A widget asks to be surfaced on its page dot. */
   attention(widgetId: string, on: boolean): void;
+  /** Switches page by id, 
+ext or prev. Set by the shell. */
+  goto?(page: string): void;
 }
 
 /**
@@ -39,6 +42,7 @@ export function createWidgetContext<O>(deps: PanelDeps, widgetId: string, option
     fmt: deps.fmt,
     bridge: deps.bridge,
     openSetup: (target) => deps.openSetup(target),
-    attention: (on) => deps.attention(widgetId, on)
+    attention: (on) => deps.attention(widgetId, on),
+    goto: (page) => deps.goto?.(page)
   };
 }

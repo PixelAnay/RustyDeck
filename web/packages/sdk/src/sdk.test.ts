@@ -133,9 +133,10 @@ describe('bridge definition', () => {
   it('has no duplicate names', () => {
     for (const list of [BRIDGE_METHODS, BRIDGE_CALLBACKS, TRANSPORT_METHODS]) expect(new Set(list).size).toBe(list.length);
   });
-  it('lists the v1 methods from the blueprint', () => {
-    expect(BRIDGE_METHODS.length).toBe(20);
-    expect(BRIDGE_CALLBACKS).toEqual(['onLifecycle', 'onKey', 'onBack', 'onSensor', 'onUpdate', 'onPair']);
+  it('lists the methods and callbacks of the blueprint, including phone care', () => {
+    expect(BRIDGE_METHODS.length).toBe(28);
+    for (const m of ['route', 'vibrate', 'wake', 'careSettings', 'setCareSettings', 'careState', 'setPcLocked', 'setStartOnBoot']) expect(BRIDGE_METHODS).toContain(m);
+    expect(BRIDGE_CALLBACKS).toEqual(['onLifecycle', 'onKey', 'onBack', 'onSensor', 'onUpdate', 'onPair', 'onCare', 'onBatteryCare']);
   });
 });
 

@@ -10,3 +10,5 @@ export { BRIDGE_METHODS, BRIDGE_CALLBACKS, TRANSPORT_METHODS } from './bridge';
 export type * from './bridge';
 export type * from './topics';
 
+export type * from './topics-ext';
+export type * from './widget-meta';

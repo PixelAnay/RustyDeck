@@ -9,6 +9,8 @@ export type ActionId = string;
 export interface ActionResult {
   ok: boolean;
   error?: { code: string; message: string };
+  /** Reply payload of the action, when it has one (for example the nonce of `hold.begin`). */
+  data?: unknown;
 }
 
 export interface Size {
@@ -47,4 +49,7 @@ export interface WidgetContext<O = Record<string, unknown>> {
   openSetup(target: string): void;
   /** Asks page dots (and the Smart Stack) to surface this widget. */
   attention(on: boolean): void;
+  /** Switches the panel to a page by id, or to 
+ext or prev. Missing in the editor preview. */
+  goto?(page: string): void;
 }

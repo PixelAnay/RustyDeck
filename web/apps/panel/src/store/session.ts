@@ -7,7 +7,7 @@ import type { SocketLike, Transport } from '../transport/types';
 export type ConnStatus = 'connecting' | 'online' | 'offline';
 
 /** Topics that stay subscribed while the panel is paused (screen off). */
-const ALWAYS_ON = new Set(['layout', 'events']);
+const ALWAYS_ON = new Set(['layout', 'events', 'notify', 'approvals', 'pc.locked']);
 
 export interface SessionOptions {
   transport: Transport;
@@ -169,6 +169,11 @@ export class Session {
     }
   }
 
+  /** Asks the agent for a fresh snapshot of every subscribed topic (the efresh event: reload the layout and data). */
+  resyncAll(): void {
+    for (const [topic, w] of this.wants) if (w.sent) this.send({ t: 'resync', topic });
+  }
+
   /** Topics currently subscribed on the wire, for tests and diagnostics. */
   subscribed(): string[] {
     return [...this.wants].filter(([, w]) => w.sent).map(([t]) => t);
@@ -277,6 +282,8 @@ export class Session {
     if (!p) return;
     clearTimeout(p.timer);
     this.pending.delete(msg.req);
-    p.resolve(msg.ok ? { ok: true } : { ok: false, error: msg.error ?? { code: 'failed', message: 'The action failed.' } });
+    p.resolve(msg.ok ? (msg.data === undefined ? { ok: true } : { ok: true, data: msg.data }) : { ok: false, error: msg.error ?? { code: 'failed', message: 'The action failed.' } });
   }
 }
+
+

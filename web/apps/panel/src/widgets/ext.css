@@ -1,0 +1,31 @@
+/* Shared look of the M6 to M10 widgets. Imported by each widget chunk; Vite emits one shared stylesheet. */
+.rows { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: var(--space-3); }
+.row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.row.stack { flex-direction: column; align-items: stretch; gap: 0; }
+.grow { flex: 1; min-width: 0; }
+.name { font-size: var(--fs-body); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: var(--fs-label); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { font-size: var(--fs-label); color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.empty { color: var(--text-muted); font-size: var(--fs-body); }
+.more { font-size: var(--fs-micro); color: var(--text-muted); }
+.fail { color: var(--text-muted); font-size: var(--fs-label); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-chip); font-size: var(--fs-label); color: var(--text-muted); }
+.chip[data-on='true'] { color: var(--text); border-color: var(--text); }
+.btns { display: flex; flex-wrap: wrap; gap: var(--space-3); align-content: flex-start; }
+.btns .btn { flex: 1 1 5rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.btn[aria-pressed='true'] { border-color: var(--accent); }
+.bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--text-muted); }
+.mark { display: inline-flex; flex: none; color: var(--text-muted); }
+[data-level='ok'] .mark, .mark[data-level='ok'] { color: var(--ok); }
+[data-level='warn'] .mark, .mark[data-level='warn'] { color: var(--warn); }
+[data-level='crit'] .mark, .mark[data-level='crit'] { color: var(--crit); }
+.slider { flex: 1; min-width: 0; height: 44px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: pan-x; }
+.slider::-webkit-slider-runnable-track { height: 2px; background: var(--text-muted); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 28px; margin-top: -13px; border-radius: var(--radius-control); background: var(--text); border: 0; }
+.slider:active::-webkit-slider-thumb { background: var(--accent); }
+.slider:disabled::-webkit-slider-thumb { background: var(--text-muted); }
+.slider::-moz-range-track { height: 2px; background: var(--text-muted); }
+.slider::-moz-range-thumb { width: 20px; height: 28px; border-radius: var(--radius-control); background: var(--text); border: 0; }
+.btn[data-armed='true'] { border-color: var(--warn); }

@@ -18,6 +18,8 @@ export interface I18n {
   locale: Readable<string>;
   /** Loads a language (falls back from "de-AT" to "de" to English) and makes it current. Returns the locale used. */
   setLocale(requested: string): Promise<string>;
+  /** Adds English messages that load later than the core table (for example the strings of lazy widgets). Existing keys are kept. */
+  extend(messages: Messages): void;
 }
 
 /** "de-AT" gives "de-AT" if a loader exists, then "de", else "en". */
@@ -73,5 +75,8 @@ export function createI18n(opts: I18nOptions): I18n {
   }
 
   if (opts.locale && opts.locale !== 'en') void setLocale(opts.locale);
-  return { t, locale: { subscribe: locale.subscribe }, setLocale };
+  function extend(messages: Messages): void {
+    for (const [k, v] of Object.entries(messages)) if (!(k in opts.source)) opts.source[k] = v;
+  }
+  return { t, locale: { subscribe: locale.subscribe }, setLocale, extend };
 }

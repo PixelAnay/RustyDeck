@@ -5,6 +5,7 @@
   import type { WidgetCfg } from '../store/layout';
   import { createWidgetContext, type PanelDeps } from './context';
   import { registry, type WidgetComponent } from './registry';
+  import { loadExtMessages } from './ext-messages';
 
   let { cfg, deps, cellPx, orientation, offline, page = 0 }: {
     cfg: WidgetCfg;
@@ -31,14 +32,22 @@
 
   let Comp = $state.raw<WidgetComponent | null>(null);
   let loadFailed = $state(false);
+  // Strings of lazy widgets arrive with their chunk. The name and setup text read this so they redraw once the strings are in.
+  let extReady = $state(false);
   $effect(() => {
     const d = def;
     Comp = null;
     loadFailed = false;
+    extReady = false;
     if (!d) return;
     let alive = true;
-    d.load().then(
-      (m) => {
+    const messages = d.ext
+      ? loadExtMessages(deps.i18n).then(() => {
+          if (alive) extReady = true;
+        })
+      : Promise.resolve();
+    Promise.all([d.load(), messages]).then(
+      ([m]) => {
         if (alive) Comp = m.default;
       },
       () => {
@@ -64,7 +73,10 @@
     return () => clearInterval(id);
   });
 
-  const title = $derived(typeof cfg.options.label === 'string' && cfg.options.label !== '' ? cfg.options.label : t(def?.titleKey ?? 'widget.unknown.name'));
+  const title = $derived.by(() => {
+    extReady;
+    return typeof cfg.options.label === 'string' && cfg.options.label !== '' ? cfg.options.label : t(def?.titleKey ?? 'widget.unknown.name');
+  });
   const frameState = $derived.by(() => {
     if (!def) return 'unavailable' as const;
     if (loadFailed) return 'error' as const;
@@ -72,6 +84,7 @@
     return combined.state;
   });
   const message = $derived.by(() => {
+    extReady;
     switch (frameState) {
       case 'loading':
         return t('frame.loading');

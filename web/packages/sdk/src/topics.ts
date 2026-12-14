@@ -16,8 +16,9 @@ export interface MediaNow {
 
 export interface AudioMaster { volume?: number; muted?: boolean }
 
-export interface InboxItem { id: string; title: string; text?: string; level?: 'info' | 'ok' | 'warn' | 'crit'; at?: number }
-export interface Inbox { items?: InboxItem[] }
+export interface InboxItem { id: string; title: string; text?: string; level?: 'info' | 'ok' | 'warn' | 'error' | 'crit'; at?: number; ts?: number; page?: string }
+/** inbox: newest first, at most 100 items. count is the number of items kept on the PC. */
+export interface Inbox { count?: number; items?: InboxItem[] }
 
 export type WeatherCondition = 'clear' | 'partly' | 'cloudy' | 'rain';
 export interface WeatherNow {
@@ -33,3 +34,5 @@ export interface WeatherNow {
 
 /** `push.<key>` topics, written by webhooks and rules. */
 export interface PushValue { value?: string | number | null; unit?: string; label?: string }
+
+

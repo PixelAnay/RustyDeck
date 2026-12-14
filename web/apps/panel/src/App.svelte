@@ -84,12 +84,34 @@
     currentId = l.pages[index]?.id ?? null;
   });
 
+  // The page shown before the current one, for the ack target of rules that switch pages for a while.
+  let backId: string | null = null;
   function go(i: number): void {
     const l = layout;
     if (!l || l.pages.length === 0) return;
+    const was = currentId;
     index = Math.min(l.pages.length - 1, Math.max(0, i));
     currentId = l.pages[index]?.id ?? null;
+    if (was !== null && was !== currentId) backId = was;
   }
+  /** A page id, or 
+ext, prev or ack. An unknown id does nothing. */
+  function target(spec: string): number | null {
+    const l = layout;
+    if (!l || l.pages.length === 0) return null;
+    if (spec === 'next') return Math.min(l.pages.length - 1, index + 1);
+    if (spec === 'prev') return Math.max(0, index - 1);
+    const id = spec === 'back' ? backId : spec;
+    const i = id === null ? -1 : l.pages.findIndex((p) => p.id === id);
+    return i >= 0 ? i : null;
+  }
+  function goTo(spec: string): void {
+    const i = target(spec);
+    if (i === null) return;
+    overview = false;
+    go(i);
+  }
+  deps.goto = goTo;
 
   const idle = createIdleReturn({
     timeoutSec: () => layout?.pages[index]?.idleReturnSec ?? layout?.idleReturnSec ?? 0,
@@ -113,6 +135,17 @@
     else if (e.key === 'ArrowLeft') go(index - 1);
   }
 
+  // Toasts, page switches, approval cards and phone care are one lazy chunk, so they cost the first paint nothing.
+  // The editor preview has none of them.
+  let Overlays = $state.raw<typeof import('./shell/Overlays.svelte').default | null>(null);
+  const pageTitle = (spec: string): string => {
+    const i = target(spec);
+    return (i !== null ? layout?.pages[i]?.title : null) ?? spec;
+  };
+  $effect(() => {
+    if (preview || Overlays) return;
+    void import('./shell/Overlays.svelte').then((m) => (Overlays = m.default));
+  });
   onMount(() => {
     const permanent = session.retain('layout');
     const visibility = (): void => session.setPaused(document.hidden);
@@ -169,6 +202,7 @@
     <div class="banner" role="status"><Icon name="wifi-slash" size={20} /><span>{banner}</span>{#if canPair}<button class="btn quiet" type="button" onclick={showPhone}>{t('native.banner.manage')}</button>{/if}</div>
   {/if}
   {#if demo}<div class="demo" role="note">{t('banner.demo')}</div>{/if}
+  {#if Overlays}<Overlays {session} {deps} goto={goTo} {pageTitle} />{/if}
   {#if hint.value}
     <div class="hint"><Toast kind={hint.value.kind} text={hint.value.text} closeLabel={t('common.close')} onclose={hints.hide} /></div>
   {/if}
@@ -195,3 +229,5 @@
   .hint { position: absolute; top: var(--edge); inset-inline: var(--edge); z-index: 20; }
   .center { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-6); color: var(--text-muted); }
 </style>
+
+

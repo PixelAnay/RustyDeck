@@ -8,7 +8,7 @@ export type ServerMsg =
   | { t: 'snap'; topic: string; rev: number; data: Json }
   | { t: 'patch'; topic: string; base: number; rev: number; data: Json }
   | { t: 'gone'; topic: string; reason: string }
-  | { t: 'res'; req: number; ok: boolean; error?: { code: string; message: string } }
+  | { t: 'res'; req: number; ok: boolean; data?: Json; error?: { code: string; message: string } }
   | { t: 'evt'; seq: number; kind: string; data?: Json }
   | { t: 'bye'; reason: string };
 

@@ -3,6 +3,7 @@
 import type { Component } from 'svelte';
 import type { WidgetContext } from '@rustydeck/sdk';
 import { resolveMetric } from './metrics';
+import { extDefs } from './registry-ext';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each widget has its own option type
 export type WidgetComponent = Component<{ ctx: WidgetContext<any> }>;
@@ -17,6 +18,8 @@ export interface WidgetDef {
   topics: (o: Options) => string[];
   /** i18n key of what is missing, or null when the widget is ready. Drives the "Needs setup" state. */
   setup?: (o: Options) => string | null;
+  /** True for widgets whose strings live in messages.json, which is loaded (once) before the widget first renders. */
+  ext?: boolean;
   /** Wanted update interval in ms for the topics. */
   every?: number;
 }
@@ -74,4 +77,4 @@ const defs: WidgetDef[] = [
   { type: 'net', titleKey: 'widget.net.name', load: () => import('./Net.svelte') as never, topics: (o) => [typeof o.topic === 'string' ? o.topic : 'sys.net'] }
 ];
 
-export const registry: ReadonlyMap<string, WidgetDef> = new Map(defs.map((d) => [d.type, d]));
+export const registry: ReadonlyMap<string, WidgetDef> = new Map([...defs, ...extDefs].map((d) => [d.type, d]));

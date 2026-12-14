@@ -1,9 +1,9 @@
 {
-  "entryJs": 40500,
-  "totalJs": 62000,
-  "totalCss": 8000,
-  "largestChunk": 40500,
+  "entryJs": 44000,
+  "totalJs": 106500,
+  "totalCss": 11200,
+  "largestChunk": 44000,
   "fontsRaw": 90000,
-  "totalRaw": 290000
+  "totalRaw": 398000,
+  "note": "Raised from 40500, 62000, 8000, 40500, 290000 for the M6 to M10 widgets. Every widget is its own lazy chunk (about 61 KB gzip for all of them, none loaded until a page uses it), so totalJs, totalCss and totalRaw grow with each widget. The entry grew 2.5 KB: the widget registry (30 more defs), the page switch and goto code in App, new strings in en.json. Toasts, approvals, care and notification sounds are in the lazy Overlays chunk."
 }
-

@@ -182,3 +182,24 @@ describe('Session actions', () => {
     expect((await p).error?.code).toBe('offline');
   });
 });
+
+describe('Session topics of the shell', () => {
+  it('keeps the live topics subscribed while the screen is off, and drops the widget topics', () => {
+    const { session, ws } = setup();
+    ws().open();
+    for (const t of ['layout', 'events', 'notify', 'approvals', 'pc.locked', 'sys.cpu']) session.retain(t);
+    session.setPaused(true);
+    expect(session.subscribed().sort()).toEqual(['approvals', 'events', 'layout', 'notify', 'pc.locked']);
+    session.setPaused(false);
+    expect(session.subscribed()).toContain('sys.cpu');
+  });
+
+  it('asks for a fresh snapshot of every subscribed topic on resyncAll', () => {
+    const { session, ws } = setup();
+    ws().open();
+    session.retain('layout');
+    session.retain('sys.cpu');
+    session.resyncAll();
+    expect(ws().sent.filter((m) => m.t === 'resync').map((m) => m.topic)).toEqual(['layout', 'sys.cpu']);
+  });
+});

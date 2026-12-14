@@ -1,4 +1,4 @@
-﻿// The single definition of the phone bridge (BLUEPRINT.md section 15.3).
+// The single definition of the phone bridge (BLUEPRINT.md section 15.3).
 // tools/check-bridge compares the name lists below with the Kotlin `@JavascriptInterface` methods and fails CI on any
 // difference. Keep one name per line in each list so the check can parse them without a TypeScript parser.
 
