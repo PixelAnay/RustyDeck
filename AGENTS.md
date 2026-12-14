@@ -36,20 +36,20 @@ Rules for these documents:
 - Never edit anything inside `phonebox-main/`. Never copy large blocks of its code. Its license is MIT, so small,
   attributed adaptations are allowed, but the rewrite should be our own design.
 
-## 3. Working with the owner (teaching mode)
+## 3. Working with the owner (autonomous mode)
 
-The owner is learning Rust, Svelte and Android development through this project and wants to go slowly.
+The owner wants the software built, not a Rust or Svelte course. This replaces the earlier teaching mode.
 
-- **Explain before you build.** Before writing a new kind of code (a new crate, a new pattern, a new tool), explain in
-  plain words what it is, why we need it and what the alternatives were. Keep explanations short and concrete.
-- **Small steps.** One TODO item (or a small part of one) per step. Show the result, explain it, then ask before moving on.
-- **Name the mechanism.** When something works because of a specific rule (ownership, async, a WebSocket upgrade),
-  say so in one sentence.
-- **Ask before consequential decisions**: anything that changes the stack, adds a large dependency, changes the
-  protocol, touches security, or is hard to undo.
-- **Short answers** unless the owner asks for depth. No filler.
+- **Just do the work.** Do not wait for approval between steps. Work through the TODO list in order and keep going.
+- **No tutorials.** Do not explain basics or stop for learning sessions. Items marked (learn) in the blueprint are
+  treated as normal items.
+- **Still ask first** only for things that are risky or hard to undo: a security-model change, a stack change,
+  destructive operations (deleting data, force push, history rewrite), publishing or releasing, spending money, and
+  installing system-wide software. Record every other decision in the decision log and continue.
+- **Parallelize.** Use subagents for independent work (separate crates, web vs Rust, tests vs docs) that does not
+  touch the same files.
+- **Short reports.** After each item or batch, say what changed, what was verified and what is next. No filler.
 - Keep the owner able to run everything locally on Windows (their machine). Linux and macOS support come through CI.
-
 ## 4. Tech stack (summary; details in BLUEPRINT.md)
 
 | Part | Tech |
@@ -156,13 +156,13 @@ Status: none of these exist yet. Milestone M0 creates them.
 4. Docs touched by the change are updated (blueprint, design, PRIVACY.md, command table above).
 5. For UI: antislop Delivery Gate passed and reported.
 6. The TODO checkbox in `BLUEPRINT.md` section 20 is ticked and the handover log below has an entry.
-7. The owner has seen the result and understands what changed.
+7. The result is reported to the owner with what was verified.
 
 ## 9. How to pick up work
 
 1. Read this file, then the current milestone in `BLUEPRINT.md` section 20.
 2. Read the latest entries in the handover log below.
-3. Pick the first unchecked item of the current milestone, unless the owner says otherwise.
+3. Pick the first unchecked item of the current milestone, unless the owner says otherwise. Then continue to the next one.
 4. Before you stop (or if you must stop suddenly), write a handover log entry: what you did, what is half done,
    what the next step is, and anything surprising.
 
