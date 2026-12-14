@@ -1402,8 +1402,8 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M0.9 `docs/adr/0001-stack.md` summarizing section 21 decisions D-001 to D-010.
 
 ### M1. Agent core
-- [ ] M1.1 (learn) `rd-core` types: `TopicId`, `ActionId`, `Capability`, error enums, `Clock`.
-- [ ] M1.2 (learn) `rd-protocol`: all section 9 messages as serde types, round-trip tests, TS export into
+- [x] M1.1 (learn) `rd-core` types: `TopicId`, `ActionId`, `Capability`, error enums, `Clock`.
+- [x] M1.2 (learn) `rd-protocol`: all section 9 messages as serde types, round-trip tests, TS export into
       `web/packages/protocol`, JSON Schema export.
 - [x] M1.3 (learn) `rd-hub`: topic registry, last value, merge-patch diffing, revisions, sessions with bounded queues.
       Tests: equal values send nothing; patch sequence reproduces the value; slow session gets a snap.
@@ -1476,7 +1476,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 
 ### M6. Actions and media
 - [x] M6.1 Action registry, risk levels, rate limits, hold nonce for dangerous actions.
-- [ ] M6.2 Windows media sessions (event-driven) and artwork assets; master volume.
+- [x] M6.2 Windows media sessions (event-driven) and artwork assets; master volume.
 - [ ] M6.3 Shortcuts: launch, keys, text, macro, cycle, toggle, number input; editor screen with Test button.
 - [ ] M6.4 Windows audio mixer: devices, per-app sessions, defaults; `audio-mixer`, `microphone` widgets.
 - [ ] M6.5 Linux media (MPRIS via zbus) and volume; macOS media and volume.
