@@ -1,0 +1,84 @@
+name: release
+# Builds the Windows package and uploads it as a workflow artifact. The release job only
+# creates a DRAFT release; a person publishes it by hand. Nothing here is signed (docs/RELEASING.md).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Draft release tag, for example v0.1.0'
+        required: true
+        type: string
+  push:
+    tags: ['v*']
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  package:
+    name: package (windows-x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1 (stable)
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.29.0 # keep in step with the pnpm that wrote web/pnpm-lock.yaml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Build the package
+        shell: pwsh
+        run: ./tools/release/package.ps1
+      - name: Smoke-test the packaged agent
+        shell: pwsh
+        run: ./tools/release/smoke.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rustydeck-windows-x64
+          if-no-files-found: error
+          path: |
+            dist/rustydeck-*-windows-x64.zip
+            dist/rustydeck-*-windows-x64/rustydeck.apk
+            dist/SHA256SUMS.txt
+
+  draft-release:
+    name: draft release
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rustydeck-windows-x64
+          path: assets
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          TARGET: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # The artifact keeps the folder layout of its common root; flatten the files we ship.
+          mkdir out
+          find assets -type f \( -name 'rustydeck-*-windows-x64.zip' -o -name 'rustydeck.apk' -o -name 'SHA256SUMS.txt' \) -exec cp {} out/ \;
+          ls -l out
+          gh release create "$TAG" out/* --draft --target "$TARGET" --title "RustyDeck $TAG" \
+            --notes "Draft. Windows x64 agent, panel, editor and a debug-signed test APK. Not code-signed: Windows SmartScreen will warn. See docs/RELEASING.md."
