@@ -34,7 +34,7 @@ importers:
         version: 8.4.2(@types/node@26.6.12)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(happy-dom@20.14.6)(vite@8.4.2(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12))
 
   apps/panel:
     dependencies:
@@ -52,8 +52,8 @@ importers:
         specifier: ^7.3.3
         version: 7.3.3(svelte@5.61.0)(vite@8.4.2(@types/node@26.6.12))
       happy-dom:
-        specifier: ^20.0.0
-        version: 20.14.6
+        specifier: ^21.0.4
+        version: 21.0.4
       svelte:
         specifier: ^5.61.0
         version: 5.61.0
@@ -68,7 +68,7 @@ importers:
         version: 8.4.2(@types/node@26.6.12)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(happy-dom@20.14.6)(vite@8.4.2(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12))
 
   packages/grid:
     devDependencies:
@@ -80,7 +80,7 @@ importers:
         version: 8.4.2(@types/node@26.6.12)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(happy-dom@20.14.6)(vite@8.4.2(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12))
 
   packages/protocol:
     devDependencies:
@@ -98,7 +98,7 @@ importers:
         version: 8.4.2(@types/node@26.6.12)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(happy-dom@20.14.6)(vite@8.4.2(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12))
 
   packages/ui:
     devDependencies:
@@ -119,7 +119,7 @@ importers:
         version: 8.4.2(@types/node@26.6.12)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(happy-dom@20.14.6)(vite@8.4.2(@types/node@26.6.12))
+        version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12))
 
 packages:
 
@@ -379,8 +379,8 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  happy-dom@20.14.6:
-    resolution: {integrity: sha512-5DDsf4QmEIlRL6NkCv/fxSjYHHkZceL/IaYQdJc2h3G7DRTEai++VTjbfL0LB9geW2VrA3+vrjF3Efx+OTtX0Q==}
+  happy-dom@21.0.4:
+    resolution: {integrity: sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw==}
     engines: {node: '>=20.0.0'}
 
   is-reference@3.0.3:
@@ -846,7 +846,7 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  happy-dom@20.14.6:
+  happy-dom@21.0.4:
     dependencies:
       '@types/node': 26.6.12
       '@types/whatwg-mimetype': 3.0.2
@@ -1041,7 +1041,7 @@ snapshots:
     optionalDependencies:
       vite: 8.4.2(@types/node@26.6.12)
 
-  vitest@5.1.2(@types/node@26.6.12)(happy-dom@20.14.6)(vite@8.4.2(@types/node@26.6.12)):
+  vitest@5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.4.2(@types/node@26.6.12))
@@ -1059,7 +1059,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.12
-      happy-dom: 20.14.6
+      happy-dom: 21.0.4
     transitivePeerDependencies:
       - msw
 
