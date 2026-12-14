@@ -8,10 +8,13 @@ use rustydeck_agent::actions::Actions;
 use rustydeck_agent::auth::LocalAuth;
 use rustydeck_agent::config_api::ConfigApi;
 use rustydeck_agent::hub::Hub;
+use rustydeck_agent::onboarding::{AdbExeInstaller, Onboarding};
 use rustydeck_agent::platform::{Platform, PlatformExecutor};
 use rustydeck_agent::server::{self, AppState};
 use rustydeck_agent::supervisor::Supervisor;
-use rustydeck_agent::{demand, logging, sources, tray};
+#[cfg(windows)]
+use rustydeck_agent::tray;
+use rustydeck_agent::{demand, logging, sources};
 use tokio_util::sync::CancellationToken;
 
 /// Default per-user data directory (config, logs, `local-token`).
@@ -38,6 +41,8 @@ struct Options {
     lan_port: Option<u16>,
     panel: PathBuf,
     editor: Option<PathBuf>,
+    /// App package the editor's setup flow installs on a phone. Default: `rustydeck.apk` next to the agent.
+    apk: Option<PathBuf>,
     /// No tray icon and no error dialogs (servers, tests, measurements).
     no_tray: bool,
     dir: PathBuf,
@@ -67,6 +72,7 @@ fn parse_args() -> anyhow::Result<Option<Options>> {
         lan_port: None,
         panel: PathBuf::from("web/apps/panel/dist"),
         editor: None,
+        apk: None,
         no_tray: false,
         dir: default_dir(),
     };
@@ -92,6 +98,7 @@ fn parse_args() -> anyhow::Result<Option<Options>> {
                     args.next().context("--editor-dir needs a value")?,
                 ));
             }
+            "--apk" => o.apk = Some(PathBuf::from(args.next().context("--apk needs a value")?)),
             "--config" => o.dir = PathBuf::from(args.next().context("--config needs a value")?),
             other => anyhow::bail!("unknown argument: {other}"),
         }
@@ -183,7 +190,11 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
     let mut state = AppState::new(hub.clone(), supervisor.clone(), auth.clone(), ring)
         .with_demo(opts.demo)
         .with_assets(assets.clone())
-        .with_actions(actions.clone());
+        .with_actions(actions.clone())
+        .with_onboarding(Arc::new(Onboarding::new(
+            Arc::new(AdbExeInstaller::discover()),
+            opts.apk.clone(),
+        )));
     // Config files win over the built-in defaults published by `sources::start`.
     match ConfigApi::open(&opts.dir, hub, actions) {
         Ok(cfg) => state = state.with_config(cfg),
