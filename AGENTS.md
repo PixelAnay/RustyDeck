@@ -191,6 +191,7 @@ Newest first. One entry per working session. Keep entries short.
 - Known defects: panel grid fills about two thirds of the portrait width and the Volume widget is clipped; agent
   working set reached 34.7 MB in real mode with a session (budget 35 MB); wire traffic 1.65 KB/s on four sys.*
   topics (budget 1 KB/s for the home page, not measured).
+- Never point tests, scripts or workers at the owner's live agent (127.0.0.1:47600, `%APPDATA%\RustyDeck`). Use mocks, or a throwaway agent with `--demo --no-tray --config <temp> --port 47690-47699`. A script once switched the live Wi-Fi listener on, which opened 0.0.0.0:47601 to the LAN.
 - Browser tests and screenshots must run with the GPU off (`--disable-gpu --disable-gpu-compositing`), one worker, browser closed afterwards. The owner's NVIDIA driver crashed Windows twice (bugcheck 0x10E, VIDEO_MEMORY_MANAGEMENT_INTERNAL) while headless Chrome was running with the GPU on.
 - Windows: set `JAVA_HOME` and `ANDROID_HOME` before `gradlew`; pin adb commands with `-s <serial>` when
   more than one device or emulator is attached.
