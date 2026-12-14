@@ -9,3 +9,4 @@ local.properties
 *.apk
 target-cfg/
 target-agent/
+target-usb/

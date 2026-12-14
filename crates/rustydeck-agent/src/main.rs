@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
+use rustydeck_agent::actions::{Actions, StubExecutor};
 use rustydeck_agent::auth::LocalAuth;
+use rustydeck_agent::config_api::ConfigApi;
 use rustydeck_agent::hub::Hub;
 use rustydeck_agent::server::{self, AppState};
 use rustydeck_agent::supervisor::Supervisor;
@@ -22,6 +24,11 @@ fn default_dir() -> PathBuf {
     base.unwrap_or_else(std::env::temp_dir).join("RustyDeck")
 }
 
+/// Loopback listener (panel, editor API). BLUEPRINT D-014.
+const DEFAULT_PORT: u16 = 47600;
+/// Wi-Fi browser listener, opt-in with `--lan`.
+const DEFAULT_LAN_PORT: u16 = 47601;
+
 struct Options {
     demo: bool,
     lan: bool,
@@ -35,7 +42,7 @@ fn parse_args() -> anyhow::Result<Option<Options>> {
     let mut o = Options {
         demo: false,
         lan: false,
-        port: 7878,
+        port: DEFAULT_PORT,
         lan_port: None,
         panel: PathBuf::from("web/apps/panel/dist"),
         dir: default_dir(),
@@ -91,7 +98,20 @@ async fn main() -> anyhow::Result<()> {
         Ok(p) => tracing::info!(path = %p.display(), "local token file written"),
         Err(e) => tracing::warn!(error = %e, "cannot write the local token file"),
     }
-    let state = AppState::new(hub, supervisor.clone(), auth.clone(), log.ring.clone());
+    let actions = Arc::new(Actions::new(Arc::new(StubExecutor)));
+    let mut state = AppState::new(
+        hub.clone(),
+        supervisor.clone(),
+        auth.clone(),
+        log.ring.clone(),
+    )
+    .with_demo(opts.demo)
+    .with_actions(actions.clone());
+    // Config files win over the built-in defaults published by `sources::start`.
+    match ConfigApi::open(&opts.dir, hub, actions) {
+        Ok(cfg) => state = state.with_config(cfg),
+        Err(e) => tracing::error!(error = %e, "config is unavailable; the editor cannot save"),
+    }
 
     let local_addr = SocketAddr::from(([127, 0, 0, 1], opts.port));
     let local = tokio::net::TcpListener::bind(local_addr)
@@ -108,8 +128,9 @@ async fn main() -> anyhow::Result<()> {
         auth.token().expose()
     );
 
+    let usb_state = state.clone();
     let lan = if opts.lan {
-        let port = opts.lan_port.unwrap_or(opts.port.saturating_add(1));
+        let port = opts.lan_port.unwrap_or(DEFAULT_LAN_PORT);
         let addr = SocketAddr::from(([0, 0, 0, 0], port));
         let l = tokio::net::TcpListener::bind(addr)
             .await
@@ -118,6 +139,25 @@ async fn main() -> anyhow::Result<()> {
         Some((l, server::lan_router(state, opts.panel)))
     } else {
         None
+    };
+
+    let usb_cfg = rustydeck_agent::usb::UsbConfig::new(opts.dir.clone());
+    let _usb = match rustydeck_agent::usb::spawn(
+        &supervisor,
+        usb_state.hub.clone(),
+        server::usb_session_handler(usb_state),
+        usb_cfg,
+    )
+    .await
+    {
+        Ok(h) => {
+            tracing::info!(port = h.port(), "usb listener is up");
+            Some(h)
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "usb listener is unavailable");
+            None
+        }
     };
 
     let shutdown = CancellationToken::new();

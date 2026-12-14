@@ -28,3 +28,4 @@ class RoutesTest {
         assertEquals(Route(Routes.DEV_DEFAULT, null), Routes.resolve("", null, null))
     }
 }
+

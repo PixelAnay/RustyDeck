@@ -23,7 +23,7 @@ class AgentConnection(private val relay: JsRelay) {
     fun connect(route: Route) {
         socket?.cancel()
         pin = route.pin
-        val request = try { Request.Builder().url(route.url).build() } catch (e: IllegalArgumentException) {
+        val request = try { Request.Builder().url(route.url).apply { route.deviceKey?.let { header("X-RustyDeck-Key", it) } }.build() } catch (e: IllegalArgumentException) {
             relay.emit(RelayCodec.close())
             return
         }

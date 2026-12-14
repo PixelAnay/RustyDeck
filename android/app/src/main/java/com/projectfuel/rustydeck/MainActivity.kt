@@ -126,7 +126,7 @@ class MainActivity : Activity(), BridgeHost {
     // BridgeHost: connection.
     override fun connectAgent() {
         val intentUrl = intent?.getStringExtra("agent")
-        connection?.connect(Routes.resolve(intentUrl, pins.usbPin(), pairing.active()))
+        connection?.connect(Routes.resolve(intentUrl, pins.usbPin(), pairing.active(), pins.deviceKey()))
     }
 
     override fun send(json: String) { connection?.send(json) }

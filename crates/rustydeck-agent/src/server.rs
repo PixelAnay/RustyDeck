@@ -9,8 +9,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Path, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -21,7 +22,9 @@ use serde::Deserialize;
 use serde_json::json;
 use tower_http::services::ServeDir;
 
+use crate::actions::{Actions, Caller, StubExecutor};
 use crate::auth::{LocalAuth, COOKIE_NAME};
+use crate::config_api::{ApiError, ConfigApi, Section};
 use crate::hub::{Hub, Session};
 use crate::logging::LogRing;
 use crate::supervisor::Supervisor;
@@ -34,6 +37,11 @@ pub struct AppState {
     pub auth: Arc<LocalAuth>,
     pub logs: LogRing,
     pub started: Instant,
+    pub demo: bool,
+    pub config: Option<Arc<ConfigApi>>,
+    pub actions: Arc<Actions>,
+    /// Set by the router constructors: whether `act` on this listener comes from an authenticated device.
+    trusted: bool,
 }
 
 impl AppState {
@@ -45,17 +53,47 @@ impl AppState {
             auth,
             logs,
             started: Instant::now(),
+            demo: false,
+            config: None,
+            actions: Arc::new(Actions::new(Arc::new(StubExecutor))),
+            trusted: false,
         }
+    }
+
+    #[must_use]
+    pub fn with_demo(mut self, demo: bool) -> Self {
+        self.demo = demo;
+        self
+    }
+
+    #[must_use]
+    pub fn with_config(mut self, config: Arc<ConfigApi>) -> Self {
+        self.config = Some(config);
+        self
+    }
+
+    #[must_use]
+    pub fn with_actions(mut self, actions: Arc<Actions>) -> Self {
+        self.actions = actions;
+        self
     }
 }
 
 /// Router for the loopback listener bound on `port`.
-pub fn local_router(state: AppState, panel_dir: PathBuf, port: u16) -> Router {
+pub fn local_router(mut state: AppState, panel_dir: PathBuf, port: u16) -> Router {
+    // Loopback is the machine owner; Host and Origin are pinned below.
+    state.trusted = true;
     let api = Router::new()
         .route("/diagnostics", get(diagnostics))
+        .route(
+            "/config/{*section}",
+            get(get_config)
+                .put(put_config)
+                .layer(DefaultBodyLimit::max(MAX_CONFIG_BODY)),
+        )
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
-        // Login is the one `/api` route that takes no cookie yet.
-        .route("/session", post(login));
+        // Session bootstrap takes no cookie: GET reports whether there is one, POST trades the token for it.
+        .route("/session", post(login).get(session_info));
     Router::new()
         .route("/", get(|| async { Redirect::temporary("/panel/") }))
         .route("/ws", get(ws_handler))
@@ -71,7 +109,9 @@ pub fn local_router(state: AppState, panel_dir: PathBuf, port: u16) -> Router {
 }
 
 /// Router for the Wi-Fi browser listener. Panel and WebSocket only.
-pub fn lan_router(state: AppState, panel_dir: PathBuf) -> Router {
+pub fn lan_router(mut state: AppState, panel_dir: PathBuf) -> Router {
+    // No device auth yet (pairing, M5): `act` is refused on this listener.
+    state.trusted = false;
     Router::new()
         .route("/", get(|| async { Redirect::temporary("/panel/") }))
         .route("/ws", get(ws_handler))
@@ -132,16 +172,21 @@ async fn origin_guard(req: Request, next: Next) -> Response {
     }
 }
 
-/// `/api` needs the session cookie or `Authorization: Bearer <local-token>`.
-async fn require_auth(State(st): State<AppState>, req: Request, next: Next) -> Response {
-    let h = req.headers();
+const MAX_CONFIG_BODY: usize = 1024 * 1024;
+
+fn is_authenticated(st: &AppState, h: &HeaderMap) -> bool {
     let bearer = header_str(h, header::AUTHORIZATION)
         .and_then(|v| v.strip_prefix("Bearer "))
         .is_some_and(|t| st.auth.token_matches(t));
     let cookie = header_str(h, header::COOKIE)
         .and_then(LocalAuth::cookie_value)
         .is_some_and(|c| st.auth.session_valid(c));
-    if bearer || cookie {
+    bearer || cookie
+}
+
+/// `/api` needs the session cookie or `Authorization: Bearer <local-token>`.
+async fn require_auth(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    if is_authenticated(&st, req.headers()) {
         next.run(req).await
     } else {
         StatusCode::UNAUTHORIZED.into_response()
@@ -167,6 +212,93 @@ async fn login(State(st): State<AppState>, Json(body): Json<LoginBody>) -> Respo
     let cookie = format!("{COOKIE_NAME}={session}; HttpOnly; SameSite=Strict; Path=/");
     match HeaderValue::from_str(&cookie) {
         Ok(v) => (StatusCode::NO_CONTENT, [(header::SET_COOKIE, v)]).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn session_info(State(st): State<AppState>, headers: HeaderMap) -> Json<serde_json::Value> {
+    Json(json!({
+        "authenticated": is_authenticated(&st, &headers),
+        "agentVersion": env!("CARGO_PKG_VERSION"),
+        "demo": st.demo,
+    }))
+}
+
+fn json_error(status: StatusCode, message: &str) -> Response {
+    (status, Json(json!({ "error": message }))).into_response()
+}
+
+fn versioned_response(status: StatusCode, v: &crate::config_api::Versioned) -> Response {
+    match HeaderValue::from_str(&format!("\"{}\"", v.revision)) {
+        Ok(tag) => (status, [(header::ETAG, tag)], Json(v)).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+fn api_error_response(e: ApiError) -> Response {
+    match e {
+        ApiError::InvalidSection(_) => json_error(StatusCode::BAD_REQUEST, "invalid section"),
+        ApiError::NotFound(_) => json_error(StatusCode::NOT_FOUND, "unknown section"),
+        ApiError::Invalid(m) => json_error(StatusCode::BAD_REQUEST, &m),
+        ApiError::Conflict(current) => versioned_response(StatusCode::CONFLICT, &current),
+        ApiError::Config(err) => {
+            tracing::error!(error = %err, "config request failed");
+            json_error(StatusCode::INTERNAL_SERVER_ERROR, "config error")
+        }
+    }
+}
+
+#[allow(clippy::result_large_err)]
+fn config_of(st: &AppState) -> Result<Arc<ConfigApi>, Response> {
+    st.config
+        .clone()
+        .ok_or_else(|| json_error(StatusCode::SERVICE_UNAVAILABLE, "config is not available"))
+}
+
+async fn get_config(State(st): State<AppState>, Path(section): Path<String>) -> Response {
+    let cfg = match config_of(&st) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let section = match Section::parse(&section) {
+        Ok(s) => s,
+        Err(e) => return api_error_response(e),
+    };
+    match tokio::task::spawn_blocking(move || cfg.get(&section)).await {
+        Ok(Ok(v)) => versioned_response(StatusCode::OK, &v),
+        Ok(Err(e)) => api_error_response(e),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn put_config(
+    State(st): State<AppState>,
+    Path(section): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let cfg = match config_of(&st) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let section = match Section::parse(&section) {
+        Ok(s) => s,
+        Err(e) => return api_error_response(e),
+    };
+    let Some(expected) = header_str(&headers, header::IF_MATCH) else {
+        return json_error(StatusCode::PRECONDITION_REQUIRED, "If-Match is required");
+    };
+    let expected = expected
+        .trim()
+        .trim_start_matches("W/")
+        .trim_matches('"')
+        .to_string();
+    let Ok(data) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return json_error(StatusCode::BAD_REQUEST, "the body is not valid JSON");
+    };
+    match tokio::task::spawn_blocking(move || cfg.put(&section, &expected, &data)).await {
+        Ok(Ok(v)) => versioned_response(StatusCode::OK, &v),
+        Ok(Err(e)) => api_error_response(e),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
@@ -207,8 +339,23 @@ async fn send(socket: &mut WebSocket, msg: &ServerMsg) -> bool {
     }
 }
 
+/// Session handler for the USB listener. The USB router has already checked the device key and the pinned
+/// certificate, so ct is trusted here.
+pub fn usb_session_handler(mut state: AppState) -> crate::usb::SessionHandler {
+    state.trusted = true;
+    Arc::new(move |socket| {
+        let st = state.clone();
+        Box::pin(run_session(socket, st))
+    })
+}
+
 async fn run_session(mut socket: WebSocket, st: AppState) {
     let session = st.hub.open_session();
+    run_session_loop(&mut socket, &st, &session).await;
+    st.actions.forget_session(session.id());
+}
+
+async fn run_session_loop(socket: &mut WebSocket, st: &AppState, session: &Session) {
     let mut ping = tokio::time::interval(Duration::from_secs(15));
     loop {
         tokio::select! {
@@ -216,7 +363,7 @@ async fn run_session(mut socket: WebSocket, st: AppState) {
                 if socket.send(Message::Ping(Vec::new().into())).await.is_err() { return; }
             }
             msg = session.next() => {
-                if !send(&mut socket, &msg).await { return; }
+                if !send(socket, &msg).await { return; }
             }
             incoming = socket.recv() => {
                 let Some(Ok(incoming)) = incoming else { return };
@@ -228,7 +375,7 @@ async fn run_session(mut socket: WebSocket, st: AppState) {
                     tracing::debug!("ignoring unparseable client message");
                     continue;
                 };
-                if !handle(&mut socket, &st, &session, cmsg).await { return; }
+                if !handle(socket, st, session, cmsg).await { return; }
             }
         }
     }
@@ -266,6 +413,7 @@ async fn handle(socket: &mut WebSocket, st: &AppState, session: &Session, msg: C
                     req,
                     ok: true,
                     error: None,
+                    data: None,
                 });
             }
         }
@@ -275,17 +423,33 @@ async fn handle(socket: &mut WebSocket, st: &AppState, session: &Session, msg: C
             }
         }
         ClientMsg::Resync { topic } => session.resync(&topic),
-        ClientMsg::Act { req, action, .. } => {
-            // Actions are not wired yet; answer honestly instead of pretending.
-            tracing::info!(%action, "action requested");
-            session.enqueue(ServerMsg::Res {
-                req,
-                ok: false,
-                error: Some(ErrorBody {
-                    code: "not_available".into(),
-                    message: "Actions are not available yet.".into(),
-                }),
-            });
+        ClientMsg::Act { req, action, args } => {
+            let caller = Caller {
+                session: session.id(),
+                trusted: st.trusted,
+            };
+            let reply = match st
+                .actions
+                .invoke(caller, &action, &args, Instant::now())
+                .await
+            {
+                Ok(data) => ServerMsg::Res {
+                    req,
+                    ok: true,
+                    error: None,
+                    data,
+                },
+                Err(e) => ServerMsg::Res {
+                    req,
+                    ok: false,
+                    error: Some(ErrorBody {
+                        code: e.code().into(),
+                        message: e.to_string(),
+                    }),
+                    data: None,
+                },
+            };
+            session.enqueue(reply);
         }
         ClientMsg::Ack { .. } => {}
         ClientMsg::Bye { .. } => return false,

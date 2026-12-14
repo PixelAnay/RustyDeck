@@ -1,0 +1,541 @@
+//! Config sections behind `/api/config/<section>` (BLUEPRINT 11, 14.1).
+//!
+//! The wire format is JSON, the files are TOML. A save merges the JSON into the existing TOML document, so comments
+//! and formatting of untouched values survive (arrays of tables are merged by position). Writes are compare-and-set
+//! on the file revision and atomic (`rd-config`).
+
+use std::path::Path;
+use std::sync::Arc;
+
+use rd_config::{ConfigError, ConfigStore, Migrations};
+use serde::Serialize;
+use serde_json::{json, Map, Number, Value};
+use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value as TomlValue};
+
+use crate::actions::{self, Actions};
+use crate::hub::Hub;
+use crate::sources::default_layout;
+
+const FIXED: [&str; 5] = ["settings", "devices", "actions", "rules", "integrations"];
+const PUBLIC_SETTINGS: [&str; 4] = ["units", "clock24h", "language", "theme"];
+
+#[derive(Debug, thiserror::Error)]
+pub enum ApiError {
+    #[error("invalid section `{0}`")]
+    InvalidSection(String),
+    #[error("unknown section `{0}`")]
+    NotFound(String),
+    #[error("{0}")]
+    Invalid(String),
+    #[error("revision conflict")]
+    Conflict(Box<Versioned>),
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+}
+
+/// Contents of a section plus the revision they came from.
+#[derive(Debug, Clone, Serialize)]
+pub struct Versioned {
+    pub revision: String,
+    pub data: Value,
+    /// Set when the file on disk does not parse; `data` is then the last good copy.
+    #[serde(rename = "parseError", skip_serializing_if = "Option::is_none")]
+    pub parse_error: Option<String>,
+}
+
+/// A validated section name: a fixed file or `layouts/<profile>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Section {
+    Fixed(&'static str),
+    Layout(String),
+}
+
+impl Section {
+    /// Segments are `[a-z0-9_-]+` separated by `/`; nothing else gets near the file system.
+    pub fn parse(raw: &str) -> Result<Self, ApiError> {
+        let bad = || ApiError::InvalidSection(raw.chars().take(64).collect());
+        let parts: Vec<&str> = raw.split('/').collect();
+        let clean = parts.iter().all(|p| {
+            !p.is_empty()
+                && p.len() <= 64
+                && p.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+        });
+        if !clean {
+            return Err(bad());
+        }
+        match parts.as_slice() {
+            [one] => FIXED
+                .iter()
+                .find(|f| **f == *one)
+                .copied()
+                .map(Self::Fixed)
+                .ok_or_else(bad),
+            ["layouts", profile] => Ok(Self::Layout((*profile).to_string())),
+            _ => Err(bad()),
+        }
+    }
+
+    pub fn file(&self) -> String {
+        match self {
+            Self::Fixed(n) => format!("{n}.toml"),
+            Self::Layout(p) => format!("layouts/{p}.toml"),
+        }
+    }
+
+    fn is_default_layout(&self) -> bool {
+        matches!(self, Self::Layout(p) if p == "default")
+    }
+}
+
+fn default_text(section: &Section) -> String {
+    match section {
+        Section::Fixed("settings") => "schema = 1\n\
+            # \"metric\" or \"imperial\"\n\
+            units = \"metric\"\n\
+            clock24h = true\n\
+            language = \"en\"\n"
+            .to_string(),
+        Section::Fixed("actions") => "schema = 1\n\
+            # Actions the panel may run, by id. The phone sends the id only.\n\
+            # risk: safe | confirm | dangerous (dangerous needs enabled = true and a hold on the panel)\n\
+            \n\
+            [[actions]]\n\
+            id = \"media.playPause\"\n\
+            label = \"Play/Pause\"\n\
+            kind = \"media\"\n\
+            risk = \"safe\"\n\
+            \n\
+            [[actions]]\n\
+            id = \"media.next\"\n\
+            label = \"Next\"\n\
+            kind = \"media\"\n\
+            risk = \"safe\"\n"
+            .to_string(),
+        Section::Fixed(_) => "schema = 1\n".to_string(),
+        Section::Layout(_) => {
+            let mut v = default_layout();
+            if let Some(o) = v.as_object_mut() {
+                o.remove("version");
+                o.insert("schema".into(), json!(1));
+                o.insert("home".into(), json!("home"));
+            }
+            let mut doc = DocumentMut::new();
+            if let Ok(Item::Table(t)) = json_to_item(&v) {
+                *doc.as_table_mut() = t;
+            }
+            format!("# RustyDeck layout. Edit here or in the editor; comments are kept.\n{doc}")
+        }
+    }
+}
+
+pub struct ConfigApi {
+    store: ConfigStore,
+    migrations: Migrations,
+    hub: Arc<Hub>,
+    actions: Arc<Actions>,
+}
+
+impl ConfigApi {
+    /// Open the config directory, create missing default files, and publish the live topics and registry.
+    pub fn open(root: &Path, hub: Arc<Hub>, actions: Arc<Actions>) -> Result<Arc<Self>, ApiError> {
+        let api = Arc::new(Self {
+            store: ConfigStore::new(root),
+            migrations: Migrations::default(),
+            hub,
+            actions,
+        });
+        let mut all: Vec<Section> = FIXED.iter().copied().map(Section::Fixed).collect();
+        all.push(Section::Layout("default".into()));
+        for s in all {
+            let v = api.get(&s)?;
+            if let Some(e) = &v.parse_error {
+                tracing::warn!(section = ?s, error = %e, "config file is invalid; using the last good copy");
+            }
+            api.apply(&s, &v.data);
+        }
+        Ok(api)
+    }
+
+    fn load(&self, section: &Section) -> Result<Versioned, ApiError> {
+        let name = section.file();
+        let loaded = match section {
+            Section::Layout(_) if !section.is_default_layout() => {
+                match self.store.load(&name, &self.migrations) {
+                    Ok(l) => l,
+                    Err(ConfigError::Io { source, .. })
+                        if source.kind() == std::io::ErrorKind::NotFound =>
+                    {
+                        return Err(ApiError::NotFound(name));
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            _ => self
+                .store
+                .load_or_recover(&name, &self.migrations, &default_text(section))?,
+        };
+        Ok(Versioned {
+            revision: loaded.revision,
+            data: item_to_json(&Item::Table(loaded.doc.as_table().clone())),
+            parse_error: loaded.error.map(|e| e.to_string()),
+        })
+    }
+
+    pub fn get(&self, section: &Section) -> Result<Versioned, ApiError> {
+        self.load(section)
+    }
+
+    /// Compare-and-set save. On a revision mismatch the error carries the current copy.
+    pub fn put(
+        &self,
+        section: &Section,
+        expected: &str,
+        data: &Value,
+    ) -> Result<Versioned, ApiError> {
+        let Value::Object(body) = data else {
+            return Err(ApiError::Invalid("the body must be a JSON object".into()));
+        };
+        if matches!(section, Section::Fixed("actions")) {
+            actions::parse_registry(data).map_err(|e| ApiError::Invalid(e.to_string()))?;
+        }
+        let name = section.file();
+        let current = self.load(section)?;
+        if current.revision != expected {
+            return Err(ApiError::Conflict(Box::new(current)));
+        }
+        let loaded = self.store.load(&name, &self.migrations)?;
+        let mut doc = loaded.doc;
+        merge_table(doc.as_table_mut(), body)?;
+        match self
+            .store
+            .save_doc(&name, &doc, Some(expected), &self.migrations)
+        {
+            Ok(_) => {}
+            Err(ConfigError::Conflict { .. }) => {
+                let now = self.load(section)?;
+                return Err(ApiError::Conflict(Box::new(now)));
+            }
+            Err(e) => return Err(e.into()),
+        }
+        let saved = self.load(section)?;
+        self.apply(section, &saved.data);
+        Ok(saved)
+    }
+
+    /// Push a changed section to whoever uses it right now.
+    fn apply(&self, section: &Section, data: &Value) {
+        match section {
+            Section::Layout(_) if section.is_default_layout() => {
+                self.hub.publish("layout", data.clone());
+            }
+            Section::Fixed("settings") => {
+                let public: Map<String, Value> = PUBLIC_SETTINGS
+                    .iter()
+                    .filter_map(|k| data.get(k).map(|v| ((*k).to_string(), v.clone())))
+                    .collect();
+                self.hub.publish("settings.public", Value::Object(public));
+            }
+            Section::Fixed("actions") => match actions::parse_registry(data) {
+                Ok(specs) => self.actions.set_registry(specs),
+                Err(e) => tracing::warn!(error = %e, "actions file is invalid; registry unchanged"),
+            },
+            _ => {}
+        }
+    }
+}
+
+// ---- TOML <-> JSON ----
+
+pub fn item_to_json(item: &Item) -> Value {
+    match item {
+        Item::None => Value::Null,
+        Item::Value(v) => value_to_json(v),
+        Item::Table(t) => Value::Object(
+            t.iter()
+                .map(|(k, v)| (k.to_string(), item_to_json(v)))
+                .collect(),
+        ),
+        Item::ArrayOfTables(a) => Value::Array(
+            a.iter()
+                .map(|t| item_to_json(&Item::Table(t.clone())))
+                .collect(),
+        ),
+    }
+}
+
+fn value_to_json(v: &TomlValue) -> Value {
+    match v {
+        TomlValue::String(s) => Value::String(s.value().clone()),
+        TomlValue::Integer(i) => Value::Number((*i.value()).into()),
+        TomlValue::Float(f) => Number::from_f64(*f.value()).map_or(Value::Null, Value::Number),
+        TomlValue::Boolean(b) => Value::Bool(*b.value()),
+        TomlValue::Datetime(d) => Value::String(d.value().to_string()),
+        TomlValue::Array(a) => Value::Array(a.iter().map(value_to_json).collect()),
+        TomlValue::InlineTable(t) => Value::Object(
+            t.iter()
+                .map(|(k, v)| (k.to_string(), value_to_json(v)))
+                .collect(),
+        ),
+    }
+}
+
+fn json_to_value(v: &Value) -> Result<TomlValue, ApiError> {
+    Ok(match v {
+        Value::Null => {
+            return Err(ApiError::Invalid(
+                "null cannot be stored in a TOML file; leave the key out".into(),
+            ))
+        }
+        Value::Bool(b) => TomlValue::from(*b),
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                TomlValue::from(i)
+            } else if n.is_u64() {
+                return Err(ApiError::Invalid("integer is too large".into()));
+            } else {
+                TomlValue::from(n.as_f64().unwrap_or_default())
+            }
+        }
+        Value::String(s) => TomlValue::from(s.as_str()),
+        Value::Array(a) => {
+            let mut arr = Array::new();
+            for x in a {
+                arr.push(json_to_value(x)?);
+            }
+            TomlValue::Array(arr)
+        }
+        Value::Object(o) => {
+            let mut t = InlineTable::new();
+            for (k, x) in o {
+                if !x.is_null() {
+                    t.insert(k, json_to_value(x)?);
+                }
+            }
+            TomlValue::InlineTable(t)
+        }
+    })
+}
+
+fn json_to_table(o: &Map<String, Value>) -> Result<Table, ApiError> {
+    let mut t = Table::new();
+    for (k, x) in o {
+        if !x.is_null() {
+            t.insert(k, json_to_item(x)?);
+        }
+    }
+    Ok(t)
+}
+
+fn is_table_array(a: &[Value]) -> bool {
+    !a.is_empty() && a.iter().all(Value::is_object)
+}
+
+fn json_to_item(v: &Value) -> Result<Item, ApiError> {
+    match v {
+        Value::Object(o) => Ok(Item::Table(json_to_table(o)?)),
+        Value::Array(a) if is_table_array(a) => {
+            let mut aot = ArrayOfTables::new();
+            for x in a {
+                if let Value::Object(o) = x {
+                    aot.push(json_to_table(o)?);
+                }
+            }
+            Ok(Item::ArrayOfTables(aot))
+        }
+        other => Ok(Item::Value(json_to_value(other)?)),
+    }
+}
+
+/// Make `table` hold `new`, touching as little as possible. Equal subtrees are left byte for byte; a changed scalar
+/// keeps its surrounding whitespace and comment.
+fn merge_table(table: &mut Table, new: &Map<String, Value>) -> Result<(), ApiError> {
+    let gone: Vec<String> = table
+        .iter()
+        .map(|(k, _)| k.to_string())
+        .filter(|k| new.get(k).is_none_or(Value::is_null) && k != "schema")
+        .collect();
+    for k in gone {
+        table.remove(&k);
+    }
+    for (k, nv) in new {
+        if nv.is_null() {
+            continue;
+        }
+        match table.get_mut(k) {
+            Some(old) => merge_item(old, nv)?,
+            None => {
+                table.insert(k, json_to_item(nv)?);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn merge_item(old: &mut Item, new: &Value) -> Result<(), ApiError> {
+    if item_to_json(old) == *new {
+        return Ok(());
+    }
+    match (&mut *old, new) {
+        (Item::Table(t), Value::Object(o)) => merge_table(t, o),
+        (Item::ArrayOfTables(aot), Value::Array(a)) if is_table_array(a) => {
+            while aot.len() > a.len() {
+                aot.remove(aot.len() - 1);
+            }
+            for (i, x) in a.iter().enumerate() {
+                let Value::Object(o) = x else { continue };
+                match aot.get_mut(i) {
+                    Some(t) => merge_table(t, o)?,
+                    None => aot.push(json_to_table(o)?),
+                }
+            }
+            Ok(())
+        }
+        (Item::Value(ov), n)
+            if !n.is_object() && !n.as_array().is_some_and(|a| is_table_array(a)) =>
+        {
+            let mut nv = json_to_value(n)?;
+            *nv.decor_mut() = ov.decor().clone();
+            *ov = nv;
+            Ok(())
+        }
+        _ => {
+            *old = json_to_item(new)?;
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn api(dir: &Path) -> (Arc<ConfigApi>, Arc<Hub>) {
+        let hub = Arc::new(Hub::new());
+        let actions = Arc::new(Actions::new(Arc::new(actions::StubExecutor)));
+        let api = ConfigApi::open(dir, hub.clone(), actions).expect("open");
+        (api, hub)
+    }
+
+    #[test]
+    fn section_names_are_strict() {
+        for ok in [
+            "settings",
+            "actions",
+            "layouts/default",
+            "layouts/my-tablet_2",
+        ] {
+            assert!(Section::parse(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "",
+            "..",
+            "../settings",
+            "layouts/../settings",
+            "layouts/",
+            "/settings",
+            "Settings",
+            "settings.toml",
+            "settings/x",
+            "layouts/a/b",
+            "layouts\\default",
+            "unknown",
+            "layouts/%2e%2e",
+            "C:/x",
+        ] {
+            assert!(Section::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn first_run_creates_defaults_and_publishes() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, hub) = api(dir.path());
+        let layout = api
+            .get(&Section::parse("layouts/default").expect("s"))
+            .expect("get");
+        assert_eq!(layout.data["schema"], 1);
+        let kinds: Vec<&str> = layout.data["pages"][0]["widgets"]
+            .as_array()
+            .expect("widgets")
+            .iter()
+            .filter_map(|w| w["type"].as_str())
+            .collect();
+        assert_eq!(kinds, ["clock", "metric", "metric", "net", "action-grid"]);
+        assert!(dir.path().join("layouts/default.toml").exists());
+        assert!(dir.path().join("settings.toml").exists());
+        let (_, published) = hub.snapshot("layout").expect("layout topic");
+        assert_eq!(published, layout.data);
+        let (_, s) = hub.snapshot("settings.public").expect("settings topic");
+        assert_eq!(s["units"], "metric");
+        assert!(api.actions.len() >= 2);
+    }
+
+    #[test]
+    fn put_keeps_comments_and_checks_revision() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, hub) = api(dir.path());
+        let s = Section::parse("settings").expect("s");
+        let cur = api.get(&s).expect("get");
+        let mut data = cur.data.clone();
+        data["units"] = json!("imperial");
+        let saved = api.put(&s, &cur.revision, &data).expect("put");
+        assert_ne!(saved.revision, cur.revision);
+        assert_eq!(saved.data["units"], "imperial");
+        let text = std::fs::read_to_string(dir.path().join("settings.toml")).expect("read");
+        assert!(text.contains("# \"metric\" or \"imperial\""), "{text}");
+        let (_, s_pub) = hub.snapshot("settings.public").expect("topic");
+        assert_eq!(s_pub["units"], "imperial");
+        // Stale revision.
+        match api.put(&s, &cur.revision, &data) {
+            Err(ApiError::Conflict(c)) => assert_eq!(c.revision, saved.revision),
+            other => panic!("expected conflict, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn layout_put_updates_the_layout_topic() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, hub) = api(dir.path());
+        let s = Section::parse("layouts/default").expect("s");
+        let cur = api.get(&s).expect("get");
+        let mut data = cur.data.clone();
+        data["pages"][0]["title"] = json!("Desk");
+        data["pages"][0]["widgets"].as_array_mut().expect("w").pop();
+        let saved = api.put(&s, &cur.revision, &data).expect("put");
+        assert_eq!(saved.data, data);
+        let (_, p) = hub.snapshot("layout").expect("topic");
+        assert_eq!(p["pages"][0]["title"], "Desk");
+        assert_eq!(p["pages"][0]["widgets"].as_array().expect("w").len(), 4);
+    }
+
+    #[test]
+    fn invalid_actions_and_null_are_rejected_and_unknown_layout_is_404() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, _hub) = api(dir.path());
+        let a = Section::parse("actions").expect("s");
+        let cur = api.get(&a).expect("get");
+        let bad = json!({"schema": 1, "actions": [{"id": "x y"}]});
+        assert!(matches!(
+            api.put(&a, &cur.revision, &bad),
+            Err(ApiError::Invalid(_))
+        ));
+        assert!(matches!(
+            api.put(&a, &cur.revision, &json!([1])),
+            Err(ApiError::Invalid(_))
+        ));
+        let other = Section::parse("layouts/kitchen").expect("s");
+        assert!(matches!(api.get(&other), Err(ApiError::NotFound(_))));
+    }
+
+    #[test]
+    fn actions_put_reloads_registry() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, _hub) = api(dir.path());
+        let a = Section::parse("actions").expect("s");
+        let cur = api.get(&a).expect("get");
+        let data = json!({"schema": 1, "actions": [{"id": "only.one", "kind": "test"}]});
+        api.put(&a, &cur.revision, &data).expect("put");
+        assert_eq!(api.actions.len(), 1);
+    }
+}

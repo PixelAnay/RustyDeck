@@ -79,6 +79,9 @@ pub enum ServerMsg {
         ok: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<ErrorBody>,
+        /// Reply payload (for example the nonce of `hold.begin`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        data: Option<Value>,
     },
     Bye {
         reason: String,

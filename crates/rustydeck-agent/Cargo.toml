@@ -8,16 +8,25 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+rd-config = { path = "../rd-config" }
 rd-protocol = { path = "../rd-protocol" }
+rd-adb = { path = "../rd-adb" }
 anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 getrandom = "0.3"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "service"] }
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 sysinfo = "0.37"
 thiserror = "2"
+toml_edit = "0.22"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-util = "0.7"
 tower-http = { version = "0.6", features = ["fs"] }
 tracing = "0.1"
@@ -25,5 +34,6 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+tempfile = "3"
 tokio-tungstenite = "0.27"
 tower = { version = "0.5", features = ["util"] }
