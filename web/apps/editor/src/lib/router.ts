@@ -6,7 +6,7 @@ export interface RouteDef {
   label: MessageKey;
 }
 
-export type RouteId = 'layout' | 'widgets' | 'devices' | 'automation' | 'plugins' | 'settings' | 'diagnostics';
+export type RouteId = 'layout' | 'widgets' | 'devices' | 'automation' | 'plugins' | 'settings' | 'diagnostics' | 'welcome';
 
 export const routes: readonly RouteDef[] = [
   { id: 'layout', path: '/layout', label: 'nav.layout' },
@@ -19,6 +19,10 @@ export const routes: readonly RouteDef[] = [
 ];
 
 export const DEFAULT_ROUTE: RouteDef = routes[0]!;
+
+/** The first-run flow. It has a route but no entry in the section bar: it is a guide, not a section. */
+export const welcomeRoute: RouteDef = { id: 'welcome', path: '/welcome', label: 'welcome.title' };
+export const WELCOME_HASH = '#' + welcomeRoute.path;
 
 export type Resolved =
   | { kind: 'route'; route: RouteDef }
@@ -33,8 +37,14 @@ export function resolveHash(hash: string): Resolved {
   if (raw === '' || raw === '/' || /^t=/.test(raw)) return { kind: 'route', route: DEFAULT_ROUTE };
   const noQuery = raw.split('?')[0] ?? '';
   const path = '/' + noQuery.replace(/^\/+/, '').replace(/\/+$/, '');
-  const route = routes.find((r) => r.path === path);
+  const route = [...routes, welcomeRoute].find((r) => r.path === path);
   return route ? { kind: 'route', route } : { kind: 'not-found', path };
+}
+
+/** True when the address names no page: the first load of the editor, before the user went anywhere. */
+export function isDefaultHash(hash: string): boolean {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
+  return raw === '' || raw === '/' || /^t=/.test(raw);
 }
 
 export function hrefFor(route: RouteDef): string {

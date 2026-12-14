@@ -1,4 +1,4 @@
-﻿//! The USB router exposes `/ws` and nothing else.
+//! The USB router exposes `/ws` and nothing else.
 
 use std::sync::Arc;
 
@@ -35,6 +35,8 @@ async fn every_path_but_ws_is_404() {
         "/healthz",
         "/api/diagnostics",
         "/api/session",
+        "/api/onboarding/status",
+        "/api/onboarding/install-app",
         "/panel/",
         "/panel/index.html",
         "/ws/",

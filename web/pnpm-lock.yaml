@@ -13,6 +13,9 @@ importers:
       '@rustydeck/grid':
         specifier: workspace:*
         version: link:../../packages/grid
+      '@rustydeck/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
     devDependencies:
       '@playwright/test':
         specifier: ^1.66.0

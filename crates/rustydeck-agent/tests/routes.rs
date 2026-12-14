@@ -36,6 +36,8 @@ const TABLE: &[(&str, &str, bool, bool)] = &[
     ("GET", "/api/config/layouts/default", true, false),
     ("PUT", "/api/config/layouts/default", true, false),
     ("GET", "/api/config/actions", true, false),
+    ("GET", "/api/onboarding/status", true, false),
+    ("POST", "/api/onboarding/install-app", true, false),
     ("GET", "/api", false, false),
     ("GET", "/api/", false, false),
     ("GET", "/api/anything", false, false),

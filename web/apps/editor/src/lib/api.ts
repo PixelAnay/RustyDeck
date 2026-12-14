@@ -24,11 +24,29 @@ export interface LayoutFile {
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** Stable machine code from the agent's error body, for example apk_missing. */
+  readonly code: string | null;
+  /** The parsed error body, for extra fields such as eason, state or etryAfterSecs. */
+  readonly body: Record<string, unknown> | null;
+  constructor(message: string, status: number, code: string | null = null, body: Record<string, unknown> | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
+    this.body = body;
   }
+}
+
+/** Codes look like apk_missing. Older endpoints send a sentence in the same field, which is not a code. */
+const CODE_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+function errorCode(body: unknown): string | null {
+  return isRecord(body) && typeof body.error === 'string' && CODE_PATTERN.test(body.error) ? body.error : null;
+}
+
+export interface OnboardingStatus {
+  /** The app package the agent can install is present. */
+  apkAvailable: boolean;
 }
 
 /** The agent could not be reached (network failure or a gateway error from the dev proxy). */
@@ -124,6 +142,21 @@ export class ApiClient {
     return parsed;
   }
 
+  /** GET /api/onboarding/status (BLUEPRINT.md 14.3). */
+  async getOnboardingStatus(): Promise<OnboardingStatus> {
+    const body = await this.requestJson('GET', '/api/onboarding/status');
+    if (!isRecord(body) || typeof body.apkAvailable !== 'boolean') throw new ApiError('Unreadable onboarding status', 200);
+    return { apkAvailable: body.apkAvailable };
+  }
+
+  /**
+   * POST /api/onboarding/install-app. Sends the phone serial and nothing else: the agent owns the package path.
+   * Failures are ApiError with code (apk_missing, device_not_ready, install_failed, ...).
+   */
+  async installApp(serial: string): Promise<void> {
+    await this.requestJson('POST', '/api/onboarding/install-app', { serial });
+  }
+
   private configPath(section: string): string {
     if (!isValidSection(section)) throw new ApiError(`Invalid config section "${section}"`, 400);
     return '/api/config/' + section.split('/').map(encodeURIComponent).join('/');
@@ -154,6 +187,10 @@ export class ApiClient {
     if (response.ok) return parsed;
     if (response.status === 401 || response.status === 403) {
       throw new UnauthorizedError(`Agent answered ${response.status}`);
+    }
+    const code = errorCode(parsed);
+    if (code !== null) {
+      throw new ApiError(`Agent answered ${response.status} (${code})`, response.status, code, parsed as Record<string, unknown>);
     }
     if (response.status === 409) {
       throw new RevisionConflictError('Revision conflict', parseVersioned(parsed));

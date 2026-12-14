@@ -9,6 +9,7 @@
 mod client;
 mod device;
 mod error;
+mod install;
 mod quirks;
 mod runner;
 mod wire;
@@ -18,6 +19,7 @@ pub use device::{
     diff_devices, parse_device_list, Device, DeviceEvent, DeviceState, DeviceTracker,
 };
 pub use error::AdbError;
+pub use install::{install_apk, parse_install_output, InstallError};
 pub use quirks::{QuirkTable, Quirks};
 pub use runner::{run_adb_exe, RunOutput};
 

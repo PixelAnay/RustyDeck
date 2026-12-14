@@ -1,5 +1,6 @@
-// Two small page templates for "Add page". They use only widgets that need no setup, so a new page works at once.
-// The full P0 template set is M4.11. Positions are on the 12 x 6 landscape grid.
+// P0 page templates (BLUEPRINT.md 19.2) for "Add page" and the first-run flow. Each uses only widgets that exist and
+// need no setup, so a new page works at once. Controls (needs an action list) and the AI and Work pages (need the AI
+// plugins) are not here yet. Positions are on the 12 x 6 landscape grid; 'templates.test.ts' checks every entry.
 import type { MessageKey } from './i18n';
 import type { WidgetSeed } from './layout';
 
@@ -19,6 +20,19 @@ export const templates: readonly PageTemplate[] = [
     description: 'tpl.blank.desc',
     title: 'tpl.blank.title',
     widgets: []
+  },
+  {
+    id: 'home',
+    name: 'tpl.home.name',
+    description: 'tpl.home.desc',
+    title: 'tpl.home.title',
+    widgets: [
+      { type: 'clock', at: { x: 0, y: 0, w: 5, h: 3 } },
+      { type: 'now-playing', at: { x: 5, y: 0, w: 7, h: 3 } },
+      { type: 'metric', at: { x: 0, y: 3, w: 4, h: 3 }, options: { metric: 'sys.cpu.usage', style: 'gauge' } },
+      { type: 'metric', at: { x: 4, y: 3, w: 4, h: 3 }, options: { metric: 'sys.mem.usage', style: 'gauge' } },
+      { type: 'net', at: { x: 8, y: 3, w: 4, h: 3 } }
+    ]
   },
   {
     id: 'system',
@@ -43,6 +57,17 @@ export const templates: readonly PageTemplate[] = [
       { type: 'volume', at: { x: 7, y: 0, w: 5, h: 2 } },
       { type: 'clock', at: { x: 7, y: 2, w: 5, h: 2 } },
       { type: 'net', at: { x: 0, y: 4, w: 12, h: 2 } }
+    ]
+  },
+  {
+    id: 'clock',
+    name: 'tpl.clock.name',
+    description: 'tpl.clock.desc',
+    title: 'tpl.clock.title',
+    widgets: [
+      { type: 'clock', at: { x: 0, y: 0, w: 8, h: 6 }, options: { seconds: true, date: true } },
+      { type: 'metric', at: { x: 8, y: 0, w: 4, h: 3 }, options: { metric: 'sys.cpu.usage', style: 'tile' } },
+      { type: 'metric', at: { x: 8, y: 3, w: 4, h: 3 }, options: { metric: 'sys.mem.usage', style: 'tile' } }
     ]
   }
 ];

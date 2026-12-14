@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROUTE, hrefFor, resolveHash, routes } from './router';
+import { DEFAULT_ROUTE, WELCOME_HASH, hrefFor, isDefaultHash, resolveHash, routes, welcomeRoute } from './router';
 
 describe('resolveHash', () => {
   it('maps an empty hash and the bare root to the default route', () => {
@@ -33,5 +33,17 @@ describe('resolveHash', () => {
 
   it('is case sensitive so URLs stay predictable', () => {
     expect(resolveHash('#/Layout').kind).toBe('not-found');
+  });
+});
+
+describe('welcome route', () => {
+  it('resolves but is not in the section bar', () => {
+    expect(resolveHash(WELCOME_HASH)).toEqual({ kind: 'route', route: welcomeRoute });
+    expect(routes).not.toContain(welcomeRoute);
+  });
+
+  it('knows an address that names no page', () => {
+    for (const hash of ['', '#', '#/', '#t=abc']) expect(isDefaultHash(hash)).toBe(true);
+    for (const hash of ['#/layout', WELCOME_HASH]) expect(isDefaultHash(hash)).toBe(false);
   });
 });

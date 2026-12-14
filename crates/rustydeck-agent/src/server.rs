@@ -28,6 +28,7 @@ use crate::auth::{LocalAuth, COOKIE_NAME};
 use crate::config_api::{ApiError, ConfigApi, Section};
 use crate::hub::{Hub, Session};
 use crate::logging::LogRing;
+use crate::onboarding::{self, Onboarding};
 use crate::platform::AssetStore;
 use crate::supervisor::Supervisor;
 
@@ -44,6 +45,8 @@ pub struct AppState {
     pub actions: Arc<Actions>,
     /// Artwork served at `/asset/<id>` on the local listener.
     pub assets: Arc<AssetStore>,
+    /// First-run helpers behind `/api/onboarding/*` (local listener only). `None` answers 503.
+    pub onboarding: Option<Arc<Onboarding>>,
     /// Set by the router constructors: whether `act` on this listener comes from an authenticated device.
     trusted: bool,
 }
@@ -61,6 +64,7 @@ impl AppState {
             config: None,
             actions: Arc::new(Actions::new(Arc::new(StubExecutor))),
             assets: Arc::new(AssetStore::default()),
+            onboarding: None,
             trusted: false,
         }
     }
@@ -80,6 +84,12 @@ impl AppState {
     #[must_use]
     pub fn with_assets(mut self, assets: Arc<AssetStore>) -> Self {
         self.assets = assets;
+        self
+    }
+
+    #[must_use]
+    pub fn with_onboarding(mut self, onboarding: Arc<Onboarding>) -> Self {
+        self.onboarding = Some(onboarding);
         self
     }
 
@@ -117,6 +127,11 @@ pub fn local_router_with_editor(
             get(get_config)
                 .put(put_config)
                 .layer(DefaultBodyLimit::max(MAX_CONFIG_BODY)),
+        )
+        .route("/onboarding/status", get(onboarding::status))
+        .route(
+            "/onboarding/install-app",
+            post(onboarding::install_app).layer(DefaultBodyLimit::max(onboarding::MAX_BODY)),
         )
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
         // Session bootstrap takes no cookie: GET reports whether there is one, POST trades the token for it.

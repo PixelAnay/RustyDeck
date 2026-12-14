@@ -1458,10 +1458,10 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M4.6 Inspector with generated option forms (basic and advanced).
 - [x] M4.7 Instant apply, undo/redo, version history and restore.
 - [x] M4.8 Pages list: add from template, rename, reorder, hide, delete with undo.
-- [ ] M4.9 Onboarding flow (section 14.3) with live USB checklist and app install over adb.
+- [x] M4.9 Onboarding flow (section 14.3) with live USB checklist and app install over adb.
 - [x] M4.10 Tray icon on Windows with menu (section 7.8); startup error dialog.
-- [ ] M4.11 P0 templates.
-- [ ] M4.12 Playwright tests for onboarding, add widget, undo, keyboard canvas. antislop Delivery Gate.
+- [x] M4.11 P0 templates.
+- [x] M4.12 Playwright tests for onboarding, add widget, undo, keyboard canvas. antislop Delivery Gate.
 - [ ] M4.13 **MVP release (0.1.0)**: Windows agent + APK, USB only, P0 widgets. Owner tests on real hardware.
 
 ### M5. Connections

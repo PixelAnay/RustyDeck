@@ -1,7 +1,7 @@
 <script lang="ts">
   import { agent } from './lib/agent.svelte';
   import { t, type MessageKey } from './lib/i18n';
-  import { resolveHash, routes, hrefFor, labelFor } from './lib/router';
+  import { WELCOME_HASH, hrefFor, isDefaultHash, labelFor, resolveHash, routes } from './lib/router';
   import Empty from './lib/Empty.svelte';
   import Layout from './pages/Layout.svelte';
   import Widgets from './pages/Widgets.svelte';
@@ -10,6 +10,7 @@
   import Plugins from './pages/Plugins.svelte';
   import Settings from './pages/Settings.svelte';
   import Diagnostics from './pages/Diagnostics.svelte';
+  import Welcome from './pages/Welcome.svelte';
 
   let hash = $state(window.location.hash);
   const resolved = $derived(resolveHash(hash));
@@ -36,6 +37,15 @@
   );
 
   let main: HTMLElement | undefined = $state();
+
+  // First run: a fresh install opens the setup guide once. A link to a specific page is never overridden.
+  let offered = false;
+  $effect(() => {
+    if (!offered && agent.status === 'ready' && agent.onboarded === false && isDefaultHash(hash)) {
+      offered = true;
+      window.location.hash = WELCOME_HASH;
+    }
+  });
 
   function onHashChange(): void {
     hash = window.location.hash;
@@ -123,6 +133,8 @@
     <Automation />
   {:else if resolved.route.id === 'plugins'}
     <Plugins />
+  {:else if resolved.route.id === 'welcome'}
+    <Welcome />
   {:else if resolved.route.id === 'settings'}
     <Settings />
   {:else}
