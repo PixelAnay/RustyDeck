@@ -1392,12 +1392,12 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M0.3 (learn) Cargo workspace with `rustydeck-agent` printing its version; `rust-toolchain.toml`; release profile
       (LTO, strip, `panic = "abort"`, `codegen-units = 1`). Done: `cargo run -p rustydeck-agent` works.
 - [x] M0.4 (learn) Workspace lints (clippy pedantic subset), `rustfmt.toml`. Done: `cargo clippy` clean.
-- [ ] M0.5 (learn) pnpm workspace in `web/` with `packages/ui`, `packages/sdk`, `apps/panel`, `apps/editor`
+- [x] M0.5 (learn) pnpm workspace in `web/` with `packages/ui`, `packages/sdk`, `apps/panel`, `apps/editor`
       (Svelte 5 + Vite + TS strict). Done: both apps run with `pnpm dev`.
 - [ ] M0.6 Spike: build the panel with `target: chrome80` and run it in an Android emulator with an old WebView
       (API 24 image). Done: a Svelte component with reactive state renders. If Svelte 5 output fails, record the
       finding and decide (Svelte 4 or SolidJS) with the owner.
-- [ ] M0.7 Syntax-level gate script (`tools/syntax-gate`) wired into `pnpm check`.
+- [x] M0.7 Syntax-level gate script (`tools/syntax-gate`) wired into `pnpm check`.
 - [ ] M0.8 GitHub Actions: rust (fmt, clippy, test on 3 OSes), web (check, test, build). Done: green on a PR.
 - [x] M0.9 `docs/adr/0001-stack.md` summarizing section 21 decisions D-001 to D-010.
 
@@ -1421,20 +1421,20 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [ ] M1.12 Measure agent idle memory and CPU on Windows; record in `docs/PERFORMANCE.md`.
 
 ### M2. Panel core
-- [ ] M2.1 (learn) `packages/ui` tokens and themes (Graphite, Paper, Black) from DESIGN.md; contrast check script.
-- [ ] M2.2 Bundle IBM Plex Sans and Mono subsets; Phosphor icon sprite with the first icons.
-- [ ] M2.3 (learn) `packages/sdk`: `WidgetContext`, `TopicState`, formatters, i18n with lazy JSON.
-- [ ] M2.4 Panel topic store applying snap and patch with revision checks and resync. Unit tests.
-- [ ] M2.5 Transport adapters: browser (WebSocket) and demo. Preview adapter stub.
-- [ ] M2.6 Grid package (landscape, portrait auto-pack, collisions), shared with the editor. Unit tests.
-- [ ] M2.7 Page view, swipe, dots, overview, idle return home.
-- [ ] M2.8 `WidgetFrame` with all states (DESIGN.md section 10).
-- [ ] M2.9 P0 widgets: `clock`, `metric` (tile, gauge, chart), `meters`, `now-playing`, `volume`, `action-grid`,
+- [x] M2.1 (learn) `packages/ui` tokens and themes (Graphite, Paper, Black) from DESIGN.md; contrast check script.
+- [x] M2.2 Bundle IBM Plex Sans and Mono subsets; Phosphor icon sprite with the first icons.
+- [x] M2.3 (learn) `packages/sdk`: `WidgetContext`, `TopicState`, formatters, i18n with lazy JSON.
+- [x] M2.4 Panel topic store applying snap and patch with revision checks and resync. Unit tests.
+- [x] M2.5 Transport adapters: browser (WebSocket) and demo. Preview adapter stub.
+- [x] M2.6 Grid package (landscape, portrait auto-pack, collisions), shared with the editor. Unit tests.
+- [x] M2.7 Page view, swipe, dots, overview, idle return home.
+- [x] M2.8 `WidgetFrame` with all states (DESIGN.md section 10).
+- [x] M2.9 P0 widgets: `clock`, `metric` (tile, gauge, chart), `meters`, `now-playing`, `volume`, `action-grid`,
       `note`, `value`, `inbox`, `title`, `weather`. Each with tests for its states.
-- [ ] M2.10 Lazy widget chunks per page; visibility-driven subscriptions.
-- [ ] M2.11 Offline banner and stale marking.
-- [ ] M2.12 Bundle size check in CI; measure cold start in the emulator.
-- [ ] M2.13 antislop Delivery Gate for the panel.
+- [x] M2.10 Lazy widget chunks per page; visibility-driven subscriptions.
+- [x] M2.11 Offline banner and stale marking.
+- [ ] M2.12 Bundle size check in CI; measure cold start in the emulator. (size check done; emulator cold start still to measure with M3.9/M3.10)
+- [x] M2.13 antislop Delivery Gate for the panel.
 
 ### M3. Android shell and USB
 - [x] M3.1 (learn) Android project: single Activity, WebView with `WebViewAssetLoader` serving the built panel.
