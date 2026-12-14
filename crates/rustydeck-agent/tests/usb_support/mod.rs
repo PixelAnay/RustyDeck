@@ -38,7 +38,12 @@ fn frame(s: &str) -> Vec<u8> {
 
 impl FakeAdb {
     pub async fn start(list: &str) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        Self::start_on("127.0.0.1:0", list).await
+    }
+
+    /// Listen on a chosen address (a port that was free a moment ago), for the "adb server was down" cases.
+    pub async fn start_on(bind: &str, list: &str) -> Self {
+        let listener = TcpListener::bind(bind).await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
         let state = Arc::new(Mutex::new(State {
             list: list.to_string(),

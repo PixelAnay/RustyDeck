@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rd_adb::{AdbClient, AdbError, Device, DeviceEvent, DeviceState, QuirkTable};
+use rd_adb::{
+    AdbClient, AdbError, Device, DeviceEvent, DeviceState, QuirkTable, ServerGuard, ServerStatus,
+};
 use serde_json::json;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -16,6 +18,10 @@ use crate::hub::Hub;
 
 /// Hub topic with the list of USB devices.
 pub const TOPIC: &str = "devices.usb";
+/// Hub topic with the state of the adb server itself: `{adb: "ok"|"starting"|"missing"|"error", detail}`.
+pub const STATUS_TOPIC: &str = "usb.status";
+/// While the adb server is down, it is probed this often.
+pub const SERVER_RETRY: Duration = Duration::from_secs(2);
 /// Devices that are ready but not linked (app missing, key not readable) are retried this often.
 pub const RECHECK_EVERY: Duration = Duration::from_secs(15);
 
@@ -31,6 +37,8 @@ pub enum DevicesError {
 #[derive(Clone)]
 pub struct DeviceContext {
     pub adb: AdbClient,
+    /// Starts the adb server when it is not running.
+    pub server: Arc<ServerGuard>,
     pub hub: Arc<Hub>,
     pub keys: Arc<DeviceKeys>,
     pub quirks: QuirkTable,
@@ -227,6 +235,9 @@ impl Table {
 /// Run until `cancel` fires or adb fails. The caller (supervisor) restarts it with backoff. A restart re-announces
 /// every device, which re-runs the exchange: all steps are idempotent.
 pub async fn run(ctx: DeviceContext, cancel: CancellationToken) -> Result<(), DevicesError> {
+    if !wait_for_server(&ctx, &cancel).await {
+        return Ok(());
+    }
     let mut tracker = ctx.adb.track_devices().await?;
     // The tracker is read from its own task: a frame cut in half by a timeout would corrupt the stream.
     let (tx, mut rx) = mpsc::channel::<Result<Vec<DeviceEvent>, AdbError>>(8);
@@ -267,6 +278,53 @@ pub async fn run(ctx: DeviceContext, cancel: CancellationToken) -> Result<(), De
     }
     ctx.hub.publish(TOPIC, json!([]));
     result
+}
+
+fn publish_status(hub: &Hub, adb: &str, detail: &str) {
+    hub.publish(STATUS_TOPIC, json!({ "adb": adb, "detail": detail }));
+}
+
+/// Make sure an adb server answers, starting one when needed. Returns false when cancelled. A missing adb is not an
+/// error for the supervisor: the loop waits and looks again, so installing adb needs no restart.
+async fn wait_for_server(ctx: &DeviceContext, cancel: &CancellationToken) -> bool {
+    let mut warned = false;
+    loop {
+        let (adb, detail, wait) = match ctx.server.ensure().await {
+            ServerStatus::Running => ("ok", String::new(), None),
+            ServerStatus::Started => {
+                tracing::info!("adb server started");
+                ("ok", String::new(), None)
+            }
+            ServerStatus::Throttled => (
+                "starting",
+                "Waiting to start adb again.".into(),
+                Some(SERVER_RETRY),
+            ),
+            ServerStatus::Missing => {
+                if !std::mem::replace(&mut warned, true) {
+                    tracing::warn!(
+                        "adb was not found; USB phones cannot be used until it is installed"
+                    );
+                }
+                (
+                    "missing",
+                    "adb was not found. Install Android platform-tools or set RUSTYDECK_ADB."
+                        .into(),
+                    Some(ctx.recheck_every),
+                )
+            }
+            ServerStatus::Failed(why) => {
+                tracing::info!("could not start the adb server: {why}");
+                ("error", why, Some(SERVER_RETRY))
+            }
+        };
+        publish_status(&ctx.hub, adb, &detail);
+        let Some(wait) = wait else { return true };
+        tokio::select! {
+            () = cancel.cancelled() => return false,
+            () = tokio::time::sleep(wait) => {}
+        }
+    }
 }
 
 struct AbortOnDrop(tokio::task::JoinHandle<()>);

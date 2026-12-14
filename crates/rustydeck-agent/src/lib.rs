@@ -6,6 +6,7 @@ pub mod config_api;
 pub mod demand;
 pub mod hub;
 pub mod logging;
+pub mod mdns;
 pub mod onboarding;
 pub mod pairing;
 pub mod platform;

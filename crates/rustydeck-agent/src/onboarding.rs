@@ -53,25 +53,7 @@ impl AdbExeInstaller {
 
     /// `RUSTYDECK_ADB`, then `<ANDROID_HOME>/platform-tools`, then next to the agent, then `adb` on `PATH`.
     pub fn discover() -> Self {
-        let exe = if cfg!(windows) { "adb.exe" } else { "adb" };
-        let from_env = std::env::var_os("RUSTYDECK_ADB")
-            .map(PathBuf::from)
-            .filter(|p| p.is_file());
-        let from_sdk = ["ANDROID_HOME", "ANDROID_SDK_ROOT"]
-            .iter()
-            .filter_map(std::env::var_os)
-            .map(|root| PathBuf::from(root).join("platform-tools").join(exe))
-            .find(|p| p.is_file());
-        let beside = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.join(exe)))
-            .filter(|p| p.is_file());
-        Self::new(
-            from_env
-                .or(from_sdk)
-                .or(beside)
-                .unwrap_or_else(|| PathBuf::from(exe)),
-        )
+        Self::new(rd_adb::locate_adb().unwrap_or_else(|| PathBuf::from(rd_adb::ADB_EXE)))
     }
 }
 

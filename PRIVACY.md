@@ -20,6 +20,10 @@ sends user data must be opt-in. This list is updated in the same change that add
 | Listener | Reachable from | Notes |
 |---|---|---|
 | Local HTTP and WebSocket | This computer only (`127.0.0.1`) | Default. Also used through `adb reverse` for USB phones. |
-| LAN (`--lan`) | Your network | Off by default. Opt-in flag in the current scaffold. |
+| Wi-Fi (HTTPS, port 47601) | Your local network | Off by default. Turned on in the editor or with `--lan`. Phones and browsers must pair first (one-time code, 5 minutes). Only paired devices get live data. |
 
 The agent does not contact any server on its own today.
+
+## Announcements on your local network
+
+While the Wi-Fi listener is on, the agent announces itself with mDNS (service `_rustydeck._tcp`) so a paired phone can find it. The announcement contains your computer name, the listener port and the first 16 characters of the certificate fingerprint. It never contains a pairing code or a token. It stops when you turn Wi-Fi off. Nothing is sent outside your local network.

@@ -54,9 +54,17 @@ Windows does not let a normal process type into an elevated window, so `keys` an
 
 1. On the phone, enable Developer options and USB debugging. Install the RustyDeck app.
 2. Plug the phone in and accept the "Allow USB debugging" prompt.
-3. Check `adb devices` lists the phone as `device`.
-4. Start the agent. It opens a TLS listener on a random port and runs `adb reverse` for the phone.
+3. Start the agent. You do not need to start adb yourself. If the adb server is not running (after a reboot, for example), the agent runs `adb start-server` and tries again. It does this at most once every 30 seconds.
+4. The agent opens a TLS listener on a random port and runs `adb reverse` for the phone.
 5. Open the app. It connects to the agent through the reversed port and pins the agent's certificate.
+
+The agent finds adb in this order: the `RUSTYDECK_ADB` variable (a full path to the file), the `platform-tools` folder under `ANDROID_HOME` or `ANDROID_SDK_ROOT`, the folder of the agent itself, then `PATH`.
+
+If adb cannot be found, USB stays off and the agent keeps looking every 15 seconds, so installing Android platform-tools needs no restart. The state is published on the `usb.status` topic as `{adb, detail}`, where `adb` is `ok`, `starting`, `missing` or `error`. `devices.usb` keeps its list shape. The agent logs the missing adb once, as a warning.
+
+## Finding the computer on Wi-Fi
+
+While the Wi-Fi listener is on (port 47601 by default), the agent announces itself on the local network as `_rustydeck._tcp` so the phone can list it without typing an address. The announcement uses the computer name and carries two values: `fp`, the first 16 hex characters of the certificate fingerprint, and `v=1`. It never contains the pairing code or a token. Pairing still needs the code and the phone checks the full fingerprint. Turning Wi-Fi off withdraws the announcement.
 
 ## Known limits
 

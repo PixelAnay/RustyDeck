@@ -18,3 +18,4 @@ target-emu/
 .research/
 phonebox-main/
 target-wifi/
+target-adb/

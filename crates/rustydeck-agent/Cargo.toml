@@ -16,6 +16,7 @@ axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 getrandom = "0.3"
 hyper = { version = "1", features = ["http1", "server"] }
+mdns-sd = "0.23"
 hyper-util = { version = "0.1", features = ["tokio", "service"] }
 rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

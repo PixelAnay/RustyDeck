@@ -23,14 +23,17 @@ use axum::extract::ws::WebSocket;
 use futures_util::future::BoxFuture;
 use hyper_util::rt::TokioIo;
 use hyper_util::service::TowerToHyperService;
-use rd_adb::{AdbClient, QuirkTable, DEFAULT_ADB_ADDR};
+use rd_adb::{AdbClient, QuirkTable, ServerGuard, DEFAULT_ADB_ADDR};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
 pub use cert::{crypto_provider, fingerprint_of, UsbIdentity};
-pub use devices::{run as devices_run, DeviceContext, DevicesError, TOPIC as DEVICES_TOPIC};
+pub use devices::{
+    run as devices_run, DeviceContext, DevicesError, STATUS_TOPIC as USB_STATUS_TOPIC,
+    TOPIC as DEVICES_TOPIC,
+};
 pub use keys::DeviceKeys;
 pub use provision::{parse_key_reply, push_pin, read_device_key, ProvisionError, APP_PACKAGE};
 pub use router::{usb_router, usb_router_with_assets, KEY_HEADER};
@@ -115,7 +118,9 @@ impl UsbHandle {
 ///
 /// `handler` runs each authenticated WebSocket (the same session loop the other listeners use). The returned
 /// handle must be kept; the phone list is published on the hub topic [`DEVICES_TOPIC`] (`devices.usb`) as
-/// `[{serial, model, state, linked, problem}]`. Fails only when the certificate or the port cannot be set up;
+/// `[{serial, model, state, linked, problem}]`. The adb server itself is reported on [`USB_STATUS_TOPIC`]
+/// (`usb.status`, `{adb: "ok"|"starting"|"missing"|"error", detail}`); a down server is started with `adb start-server`
+/// at most every 30 s. Fails only when the certificate or the port cannot be set up;
 /// a missing adb is retried by the supervisor with backoff.
 pub async fn spawn(
     supervisor: &Supervisor,
@@ -151,6 +156,7 @@ pub async fn spawn(
 
     let ctx = DeviceContext {
         adb: AdbClient::new(cfg.adb_addr.clone()),
+        server: Arc::new(ServerGuard::new(cfg.adb_addr.clone())),
         hub: hub.clone(),
         keys: keys.clone(),
         quirks: cfg.quirks.clone(),
@@ -160,6 +166,10 @@ pub async fn spawn(
         recheck_every: devices::RECHECK_EVERY,
     };
     hub.publish(DEVICES_TOPIC, serde_json::json!([]));
+    hub.publish(
+        USB_STATUS_TOPIC,
+        serde_json::json!({ "adb": "starting", "detail": "" }),
+    );
     let policy = RestartPolicy {
         initial: Duration::from_secs(2),
         max: Duration::from_secs(30),

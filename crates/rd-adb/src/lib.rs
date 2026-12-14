@@ -10,6 +10,7 @@ mod client;
 mod device;
 mod error;
 mod install;
+mod locate;
 mod quirks;
 mod runner;
 mod wire;
@@ -20,6 +21,9 @@ pub use device::{
 };
 pub use error::AdbError;
 pub use install::{install_apk, parse_install_output, InstallError};
+pub use locate::{
+    locate_adb, locate_adb_in, LocateEnv, ServerGuard, ServerStatus, ADB_EXE, START_INTERVAL,
+};
 pub use quirks::{QuirkTable, Quirks};
 pub use runner::{run_adb_exe, RunOutput};
 

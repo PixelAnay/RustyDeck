@@ -35,6 +35,12 @@ pub enum WifiError {
     Pairing(#[from] PairingError),
 }
 
+/// The tasks that exist only while the listener is on. Dropping it stops them all.
+struct Running {
+    _listener: TaskHandle,
+    _mdns: Option<TaskHandle>,
+}
+
 pub struct WifiService {
     pairing: Arc<Pairing>,
     identity: Arc<UsbIdentity>,
@@ -44,7 +50,9 @@ pub struct WifiService {
     port: u16,
     /// Port of the running listener, 0 while it is off.
     bound: AtomicU16,
-    running: tokio::sync::Mutex<Option<TaskHandle>>,
+    running: tokio::sync::Mutex<Option<Running>>,
+    /// Announce the listener with mDNS while it runs (never on a loopback-only listener).
+    advertise: bool,
     last_error: Mutex<Option<String>>,
 }
 
@@ -81,6 +89,7 @@ impl WifiService {
             port,
             bound: AtomicU16::new(0),
             running: tokio::sync::Mutex::new(None),
+            advertise: !bind_ip.is_loopback(),
             last_error: Mutex::new(None),
         })
     }
@@ -128,7 +137,7 @@ impl WifiService {
         result
     }
 
-    async fn start_locked(&self, running: &mut Option<TaskHandle>) -> Result<(), WifiError> {
+    async fn start_locked(&self, running: &mut Option<Running>) -> Result<(), WifiError> {
         if running.is_some() {
             return Ok(());
         }
@@ -164,7 +173,21 @@ impl WifiService {
                     }
                 }
             });
-        *running = Some(handle);
+        let mdns = self.advertise.then(|| {
+            let record = crate::mdns::build_record(
+                &crate::mdns::computer_name(),
+                self.identity.fingerprint(),
+                port,
+            );
+            self.supervisor
+                .spawn("mdns-advertise", RestartPolicy::default(), move |cancel| {
+                    crate::mdns::advertise(record.clone(), cancel)
+                })
+        });
+        *running = Some(Running {
+            _listener: handle,
+            _mdns: mdns,
+        });
         self.bound.store(port, Ordering::Relaxed);
         tracing::warn!(port, "Wi-Fi listener is on (HTTPS, paired devices only)");
         Ok(())

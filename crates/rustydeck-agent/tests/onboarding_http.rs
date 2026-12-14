@@ -10,7 +10,7 @@ use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
 use axum::Router;
 use futures_util::future::BoxFuture;
-use rd_adb::{AdbClient, AdbError, InstallError, QuirkTable};
+use rd_adb::{AdbClient, AdbError, InstallError, QuirkTable, ServerGuard};
 use rustydeck_agent::actions::{Actions, StubExecutor};
 use rustydeck_agent::auth::LocalAuth;
 use rustydeck_agent::hub::Hub;
@@ -114,6 +114,7 @@ async fn rig_with(list: &str, outcome: Outcome, gate: Option<Arc<Notify>>, with_
     let hub = Arc::new(Hub::new());
     let ctx = DeviceContext {
         adb: AdbClient::new(adb.addr.clone()),
+        server: Arc::new(ServerGuard::new(adb.addr.clone())),
         hub: hub.clone(),
         keys: Arc::new(DeviceKeys::new()),
         quirks: QuirkTable::builtin(),
