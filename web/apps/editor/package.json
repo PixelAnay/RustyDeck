@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@rustydeck/grid": "workspace:*",
-    "@rustydeck/protocol": "workspace:*"
+    "@rustydeck/protocol": "workspace:*",
+    "qrcode-generator": "^2.0.4"
   }
 }

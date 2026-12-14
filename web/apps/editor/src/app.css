@@ -58,6 +58,9 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 48px;
+  /* A QR code needs dark modules on a light field in every theme, so these two do not follow the theme. */
+  --qr-paper: #ffffff;
+  --qr-ink: #000000;
   --radius-control: 6px;
   --radius-card: 10px;
   --radius-chip: 4px;
@@ -177,6 +180,33 @@ code,
   color: var(--text-muted);
   background: transparent;
   border-color: var(--border-strong);
+}
+
+.btn-danger {
+  color: var(--crit);
+  border-color: var(--crit);
+}
+.btn-danger:hover {
+  border-color: var(--crit);
+  background: var(--surface-raised);
+}
+
+.input {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+}
+.input:disabled {
+  cursor: not-allowed;
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.input[aria-invalid='true'] {
+  border-color: var(--crit);
 }
 
 .visually-hidden {

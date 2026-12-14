@@ -1,5 +1,18 @@
 // Typed client for the agent's local editor API (BLUEPRINT.md 10.3, 11.4, 14.1).
 // The client takes a fetch function so tests and the demo mode can replace the network.
+import {
+  parseDevice,
+  parseDevices,
+  parsePairingStart,
+  parsePairingStatus,
+  parseWifi,
+  type PairKind,
+  type PairedDevice,
+  type PairingStart,
+  type PairingStatus,
+  type WifiStatus,
+  type WifiUpdate
+} from './pairing';
 
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -155,6 +168,94 @@ export class ApiClient {
    */
   async installApp(serial: string): Promise<void> {
     await this.requestJson('POST', '/api/onboarding/install-app', { serial });
+  }
+
+  // ---- Devices, pairing and Wi-Fi (docs/pairing-api.md) ----
+  // These endpoints answer 409 for "port in use". That is not a revision conflict, so it becomes an ApiError.
+
+  /** GET /api/devices. */
+  async getDevices(): Promise<PairedDevice[]> {
+    const list = parseDevices(await this.requestPlain('GET', '/api/devices'));
+    if (!list) throw new ApiError('Unreadable device list', 200);
+    return list;
+  }
+
+  /** POST /api/devices/{id}/rename. The name is 1 to 40 characters. */
+  renameDevice(id: string, name: string): Promise<PairedDevice> {
+    return this.deviceReply('rename', id, { name });
+  }
+
+  /** POST /api/devices/{id}/block. `false` unblocks. */
+  blockDevice(id: string, blocked: boolean): Promise<PairedDevice> {
+    return this.deviceReply('block', id, { blocked });
+  }
+
+  /** POST /api/devices/{id}/revoke. The device has to be paired again. */
+  async revokeDevice(id: string): Promise<void> {
+    await this.requestPlain('POST', this.devicePath(id, 'revoke'));
+  }
+
+  /** POST /api/devices/{id}/layout. A null profile means the default layout. */
+  setDeviceLayout(id: string, profile: string | null): Promise<PairedDevice> {
+    return this.deviceReply('layout', id, { profile });
+  }
+
+  /** POST /api/pairing/start. Starting a second pairing replaces the first and turns Wi-Fi on. */
+  async startPairing(kind: PairKind): Promise<PairingStart> {
+    const start = parsePairingStart(await this.requestPlain('POST', '/api/pairing/start', { kind }));
+    if (!start) throw new ApiError('Unreadable pairing response', 200);
+    return start;
+  }
+
+  /** GET /api/pairing/status. */
+  async getPairingStatus(): Promise<PairingStatus> {
+    return this.pairingStatus(await this.requestPlain('GET', '/api/pairing/status'));
+  }
+
+  /** POST /api/pairing/cancel. */
+  async cancelPairing(): Promise<PairingStatus> {
+    return this.pairingStatus(await this.requestPlain('POST', '/api/pairing/cancel'));
+  }
+
+  /** GET /api/wifi. */
+  async getWifi(): Promise<WifiStatus> {
+    return this.wifiStatus(await this.requestPlain('GET', '/api/wifi'));
+  }
+
+  /** POST /api/wifi. Every field is optional; the agent keeps what is not sent. */
+  async setWifi(update: WifiUpdate): Promise<WifiStatus> {
+    return this.wifiStatus(await this.requestPlain('POST', '/api/wifi', update));
+  }
+
+  private pairingStatus(body: unknown): PairingStatus {
+    const status = parsePairingStatus(body);
+    if (!status) throw new ApiError('Unreadable pairing status', 200);
+    return status;
+  }
+
+  private wifiStatus(body: unknown): WifiStatus {
+    const status = parseWifi(body);
+    if (!status) throw new ApiError('Unreadable Wi-Fi status', 200);
+    return status;
+  }
+
+  private devicePath(id: string, action: string): string {
+    return `/api/devices/${encodeURIComponent(id)}/${action}`;
+  }
+
+  private async deviceReply(action: string, id: string, body: unknown): Promise<PairedDevice> {
+    const device = parseDevice(await this.requestPlain('POST', this.devicePath(id, action), body));
+    if (!device) throw new ApiError('Unreadable device response', 200);
+    return device;
+  }
+
+  private async requestPlain(method: string, path: string, body?: unknown): Promise<unknown> {
+    try {
+      return await this.requestJson(method, path, body);
+    } catch (error) {
+      if (error instanceof RevisionConflictError) throw new ApiError('Agent answered 409', 409);
+      throw error;
+    }
   }
 
   private configPath(section: string): string {
