@@ -1,0 +1,36 @@
+name: web
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'tools/**', '.github/workflows/web.yml']
+  pull_request:
+    paths: ['web/**', 'tools/**', '.github/workflows/web.yml']
+concurrency:
+  group: web-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.29.0 # keep in step with the pnpm that wrote web/pnpm-lock.yaml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # check runs the syntax gate over dist, so build first
+      - run: pnpm build
+      - run: pnpm check
+      - run: pnpm test
