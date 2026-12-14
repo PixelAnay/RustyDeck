@@ -168,9 +168,9 @@ Status: none of these exist yet. Milestone M0 creates them.
 
 ## 10. Current status
 
-- **Phase:** M0 to M3 largely built; panel (M2) in progress; no real-device testing yet.
+- **Phase:** MVP features built and verified on one real phone (USB and Wi-Fi). Next: polish, 0.1.0 release decision, then M6 onward.
 - **Current milestone:** M0 (Foundations).
-- **Next step:** finish M2, then M1.1, M1.2, M1.12, M0.6, M0.7, M3.9, M3.10, then M4.
+- **Next step:** owner decides on publishing 0.1.0 (M4.13); then M6 (actions, audio mixer), M7 (automation), M8 (phone care).
 - **Decided:** MIT license; Android package id `com.projectfuel.rustydeck`; macOS deferred (Windows first, then
   Linux). See BLUEPRINT.md D-017 to D-019.
 - **Open questions for the owner:** none yet. Record them here when they appear.
@@ -179,6 +179,21 @@ Status: none of these exist yet. Milestone M0 creates them.
 
 Newest first. One entry per working session. Keep entries short.
 
+### Session 3 (continued): Wi-Fi pairing verified on a real phone
+- Verified on a moto g54 (Android 15): pairing by deep link with the confirmation dialog, device token sealed in the
+  Keystore, USB to Wi-Fi failover after unplugging, the agent reports the device online. Owner confirmed it works.
+- Bug found only on hardware: the Keystore refuses a caller-provided GCM IV, so every pairing failed with `STORAGE`
+  (shown as "check free storage", which was misleading). Fixed in Sealer.kt (431d1e1). JVM tests cannot see this class
+  of bug: Keystore code needs an instrumented or on-device test.
+- The agent starts adb itself (verified after a reboot) and advertises over mDNS while Wi-Fi is on (phone-side
+  discovery not verified).
+- Two Windows crashes (bugcheck 0x10E, NVIDIA driver) happened while headless Chrome ran with the GPU on: browser
+  tests now use `--disable-gpu`. A worker script once switched the live Wi-Fi listener on: tests must never call the
+  live agent (rules in section 7 of this file).
+- Left for the owner to decide: 5 orphan "moto g54 5G" entries in Devices from the failed attempts (revoke in the editor).
+- Open: no logo or icons (the tray icon is a placeholder, the web manifest has none); route display in the panel needs
+  a bridge method; Wi-Fi asset route for artwork; M5.4 (phone discovers the PC through mDNS) and M5.7 (certificate
+  rotation) are not done; the 0.1.0 release is packaged locally but not published.
 ### Session 3 (continued): first real-phone run, GitHub, spikes
 - Repo is public at github.com/PixelAnay/RustyDeck. `.research/` and `phonebox-main/` are git-ignored and were
   purged from history before the first push (backup bundle outside the repo).
