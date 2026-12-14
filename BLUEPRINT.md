@@ -1465,14 +1465,14 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [ ] M4.13 **MVP release (0.1.0)**: Windows agent + APK, USB only, P0 widgets. Owner tests on real hardware.
 
 ### M5. Connections
-- [ ] M5.1 Wi-Fi listener started at runtime, device router, per-device tokens.
+- [x] M5.1 Wi-Fi listener started at runtime, device router, per-device tokens.
 - [ ] M5.2 Pairing: QR, link, check code, claim; phone QR scan and paste.
-- [ ] M5.3 Devices screen: rename, block, revoke, per-device layout profile.
+- [x] M5.3 Devices screen: rename, block, revoke, per-device layout profile.
 - [ ] M5.4 mDNS advertise and NsdManager discovery; route selection and failover in the shell.
 - [ ] M5.5 Browser panel: code pairing, cookie, Host checks, reduced capabilities, web app manifest, wake lock.
-- [ ] M5.6 Multiple PCs in the shell, switcher in the overview.
+- [x] M5.6 Multiple PCs in the shell, switcher in the overview.
 - [ ] M5.7 Certificate rotation with USB re-pin.
-- [ ] M5.8 Route exposure test table covering every route on every listener.
+- [x] M5.8 Route exposure test table covering every route on every listener.
 
 ### M6. Actions and media
 - [x] M6.1 Action registry, risk levels, rate limits, hold nonce for dangerous actions.
