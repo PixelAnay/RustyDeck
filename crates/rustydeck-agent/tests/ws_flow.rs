@@ -3,21 +3,33 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use rd_protocol::apply;
-use rustydeck_agent::{hub::Hub, server, sources};
+use rustydeck_agent::auth::LocalAuth;
+use rustydeck_agent::hub::Hub;
+use rustydeck_agent::logging::LogRing;
+use rustydeck_agent::server::{self, AppState};
+use rustydeck_agent::sources;
+use rustydeck_agent::supervisor::{Supervisor, TaskHandle};
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
-async fn start() -> String {
+async fn start() -> (String, Vec<TaskHandle>) {
     let hub = Arc::new(Hub::new());
-    tokio::spawn(sources::run(hub.clone(), true));
+    let supervisor = Supervisor::new();
+    let controllers = sources::start(&supervisor, &hub, true, Duration::from_millis(200));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
     let addr = listener.local_addr().expect("addr");
-    let app = server::router(hub, std::env::temp_dir());
+    let state = AppState::new(
+        hub,
+        supervisor,
+        Arc::new(LocalAuth::with_token("t".into())),
+        LogRing::default(),
+    );
+    let app = server::local_router(state, std::env::temp_dir(), addr.port());
     tokio::spawn(async move { axum::serve(listener, app).await });
-    addr.to_string()
+    (addr.to_string(), controllers)
 }
 
 async fn next_json<S>(ws: &mut S) -> Value
@@ -38,7 +50,7 @@ where
 
 #[tokio::test]
 async fn hello_sub_snap_patch_flow() {
-    let addr = start().await;
+    let (addr, _controllers) = start().await;
     let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws"))
         .await
         .expect("connect");
@@ -79,7 +91,7 @@ async fn hello_sub_snap_patch_flow() {
 
 #[tokio::test]
 async fn foreign_origin_is_rejected() {
-    let addr = start().await;
+    let (addr, _controllers) = start().await;
     let mut req = format!("ws://{addr}/ws")
         .into_client_request()
         .expect("req");

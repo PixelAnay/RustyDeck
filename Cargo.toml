@@ -1,6 +1,6 @@
-[workspace]
+﻿[workspace]
 resolver = "2"
-members = ["crates/rd-protocol", "crates/rustydeck-agent"]
+members = ["crates/rd-protocol", "crates/rustydeck-agent", "crates/rd-config", "crates/rd-adb"]
 
 [workspace.package]
 version = "0.1.0"

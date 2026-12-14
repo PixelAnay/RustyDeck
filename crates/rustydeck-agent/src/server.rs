@@ -1,30 +1,77 @@
-//! Local HTTP and WebSocket server.
+//! HTTP and WebSocket listeners. Each listener has its own router and its own auth layer (BLUEPRINT 8, 10).
+//!
+//! - [`local_router`]: loopback only. Host and Origin are pinned (DNS rebinding, CSRF); `/api/*` needs the local
+//!   session cookie or the bearer token.
+//! - [`lan_router`]: the browser-on-Wi-Fi listener. Panel and `/ws` only. No `/api`, so the editor can never be
+//!   reached from the network. Device auth for this listener arrives with pairing (M5).
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
-use axum::routing::get;
-use axum::Router;
+use axum::routing::{get, post};
+use axum::{Json, Router};
 use rd_protocol::{ClientMsg, ErrorBody, ServerMsg, PROTO};
-use tokio::sync::broadcast::error::RecvError;
+use serde::Deserialize;
+use serde_json::json;
 use tower_http::services::ServeDir;
 
-use crate::hub::Hub;
+use crate::auth::{LocalAuth, COOKIE_NAME};
+use crate::hub::{Hub, Session};
+use crate::logging::LogRing;
+use crate::supervisor::Supervisor;
 
 #[derive(Clone)]
 pub struct AppState {
     pub hub: Arc<Hub>,
     pub host: String,
+    pub supervisor: Supervisor,
+    pub auth: Arc<LocalAuth>,
+    pub logs: LogRing,
+    pub started: Instant,
 }
 
-pub fn router(hub: Arc<Hub>, panel_dir: PathBuf) -> Router {
-    let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "rustydeck".into());
+impl AppState {
+    pub fn new(hub: Arc<Hub>, supervisor: Supervisor, auth: Arc<LocalAuth>, logs: LogRing) -> Self {
+        Self {
+            hub,
+            host: std::env::var("COMPUTERNAME").unwrap_or_else(|_| "rustydeck".into()),
+            supervisor,
+            auth,
+            logs,
+            started: Instant::now(),
+        }
+    }
+}
+
+/// Router for the loopback listener bound on `port`.
+pub fn local_router(state: AppState, panel_dir: PathBuf, port: u16) -> Router {
+    let api = Router::new()
+        .route("/diagnostics", get(diagnostics))
+        .layer(middleware::from_fn_with_state(state.clone(), require_auth))
+        // Login is the one `/api` route that takes no cookie yet.
+        .route("/session", post(login));
+    Router::new()
+        .route("/", get(|| async { Redirect::temporary("/panel/") }))
+        .route("/ws", get(ws_handler))
+        .route("/healthz", get(|| async { "ok" }))
+        .nest("/api", api)
+        .nest_service(
+            "/panel",
+            ServeDir::new(panel_dir).append_index_html_on_directories(true),
+        )
+        .layer(middleware::from_fn(origin_guard))
+        .layer(middleware::from_fn_with_state(Arc::new(port), host_guard))
+        .with_state(state)
+}
+
+/// Router for the Wi-Fi browser listener. Panel and WebSocket only.
+pub fn lan_router(state: AppState, panel_dir: PathBuf) -> Router {
     Router::new()
         .route("/", get(|| async { Redirect::temporary("/panel/") }))
         .route("/ws", get(ws_handler))
@@ -33,34 +80,115 @@ pub fn router(hub: Arc<Hub>, panel_dir: PathBuf) -> Router {
             "/panel",
             ServeDir::new(panel_dir).append_index_html_on_directories(true),
         )
-        .with_state(AppState { hub, host })
+        .layer(middleware::from_fn(origin_guard))
+        .with_state(state)
 }
 
-/// A browser sends `Origin`; it must match `Host`, or another site could drive the agent.
-fn origin_allowed(headers: &HeaderMap) -> bool {
-    let Some(origin) = headers.get(header::ORIGIN) else {
-        return true;
-    };
-    let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else {
-        return false;
-    };
-    let origin = origin.to_str().unwrap_or_default();
-    origin
-        .strip_prefix("http://")
-        .or_else(|| origin.strip_prefix("https://"))
-        == Some(host)
+fn header_str(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
+    headers.get(name).and_then(|v| v.to_str().ok())
 }
 
-async fn ws_handler(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    ws: WebSocketUpgrade,
-) -> Response {
-    if !origin_allowed(&headers) {
-        return StatusCode::FORBIDDEN.into_response();
+/// DNS rebinding: the loopback listener only answers to `127.0.0.1:<port>`, `localhost:<port>` and `[::1]:<port>`.
+async fn host_guard(State(port): State<Arc<u16>>, req: Request, next: Next) -> Response {
+    let ok = header_str(req.headers(), header::HOST).is_some_and(|h| {
+        let h = h.to_ascii_lowercase();
+        [
+            format!("127.0.0.1:{port}"),
+            format!("localhost:{port}"),
+            format!("[::1]:{port}"),
+        ]
+        .contains(&h)
+    });
+    if ok {
+        next.run(req).await
+    } else {
+        StatusCode::FORBIDDEN.into_response()
     }
+}
+
+/// CSRF: a request that carries `Origin` must come from the page served by this very host. Browsers that send
+/// `Sec-Fetch-Site` must report `same-origin` or `none` (typed URL, bookmark).
+async fn origin_guard(req: Request, next: Next) -> Response {
+    let h = req.headers();
+    let origin_ok = match h.get(header::ORIGIN) {
+        None => true,
+        Some(o) => {
+            let host = header_str(h, header::HOST);
+            let o = o.to_str().unwrap_or_default();
+            let stripped = o
+                .strip_prefix("http://")
+                .or_else(|| o.strip_prefix("https://"));
+            host.is_some() && stripped == host
+        }
+    };
+    let fetch_ok = match header_str(h, header::HeaderName::from_static("sec-fetch-site")) {
+        None => true,
+        Some(v) => v == "same-origin" || v == "none",
+    };
+    if origin_ok && fetch_ok {
+        next.run(req).await
+    } else {
+        StatusCode::FORBIDDEN.into_response()
+    }
+}
+
+/// `/api` needs the session cookie or `Authorization: Bearer <local-token>`.
+async fn require_auth(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    let h = req.headers();
+    let bearer = header_str(h, header::AUTHORIZATION)
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .is_some_and(|t| st.auth.token_matches(t));
+    let cookie = header_str(h, header::COOKIE)
+        .and_then(LocalAuth::cookie_value)
+        .is_some_and(|c| st.auth.session_valid(c));
+    if bearer || cookie {
+        next.run(req).await
+    } else {
+        StatusCode::UNAUTHORIZED.into_response()
+    }
+}
+
+#[derive(Deserialize)]
+struct LoginBody {
+    token: String,
+}
+
+async fn login(State(st): State<AppState>, Json(body): Json<LoginBody>) -> Response {
+    if !st.auth.token_matches(&body.token) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let session = match st.auth.mint_session() {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!(error = %e, "cannot create a session");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    let cookie = format!("{COOKIE_NAME}={session}; HttpOnly; SameSite=Strict; Path=/");
+    match HeaderValue::from_str(&cookie) {
+        Ok(v) => (StatusCode::NO_CONTENT, [(header::SET_COOKIE, v)]).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// Basic diagnostics. Nothing secret goes in here: the token is a `Secret` and never reaches a topic or a log.
+async fn diagnostics(State(st): State<AppState>) -> Json<serde_json::Value> {
+    Json(json!({
+        "agent": env!("CARGO_PKG_VERSION"),
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "host": st.host,
+        "uptimeSecs": st.started.elapsed().as_secs(),
+        "sessions": st.hub.session_count(),
+        "topics": st.hub.stats(),
+        "tasks": st.supervisor.health(),
+        "recentLogs": st.logs.lines(),
+    }))
+}
+
+async fn ws_handler(State(st): State<AppState>, ws: WebSocketUpgrade) -> Response {
     ws.max_frame_size(256 * 1024)
-        .on_upgrade(move |socket| session(socket, st))
+        .on_upgrade(move |socket| run_session(socket, st))
 }
 
 fn now_ms() -> u64 {
@@ -79,84 +207,35 @@ async fn send(socket: &mut WebSocket, msg: &ServerMsg) -> bool {
     }
 }
 
-async fn send_snap(
-    socket: &mut WebSocket,
-    st: &AppState,
-    topic: &str,
-    revs: &mut HashMap<String, u64>,
-) -> bool {
-    if let Some((rev, data)) = st.hub.snapshot(topic) {
-        revs.insert(topic.to_owned(), rev);
-        return send(
-            socket,
-            &ServerMsg::Snap {
-                topic: topic.to_owned(),
-                rev,
-                data,
-            },
-        )
-        .await;
-    }
-    true
-}
-
-async fn session(mut socket: WebSocket, st: AppState) {
-    st.hub.session_opened();
-    run_session(&mut socket, &st).await;
-    st.hub.session_closed();
-}
-
-async fn run_session(socket: &mut WebSocket, st: &AppState) {
-    let mut rx = st.hub.subscribe();
-    // Subscribed topics and the revision the client holds (0 = nothing sent yet).
-    let mut revs: HashMap<String, u64> = HashMap::new();
+async fn run_session(mut socket: WebSocket, st: AppState) {
+    let session = st.hub.open_session();
     let mut ping = tokio::time::interval(Duration::from_secs(15));
     loop {
         tokio::select! {
             _ = ping.tick() => {
                 if socket.send(Message::Ping(Vec::new().into())).await.is_err() { return; }
             }
-            upd = rx.recv() => match upd {
-                Ok(u) => {
-                    let Some(held) = revs.get(&u.topic).copied() else { continue };
-                    let ok = if held != 0 && held == u.base {
-                        revs.insert(u.topic.clone(), u.rev);
-                        send(socket, &ServerMsg::Patch { topic: u.topic, base: u.base, rev: u.rev, data: u.patch }).await
-                    } else {
-                        send_snap(socket, st, &u.topic, &mut revs).await
-                    };
-                    if !ok { return; }
-                }
-                Err(RecvError::Lagged(_)) => {
-                    let topics: Vec<String> = revs.keys().cloned().collect();
-                    for t in topics {
-                        if !send_snap(socket, st, &t, &mut revs).await { return; }
-                    }
-                }
-                Err(RecvError::Closed) => return,
-            },
-            msg = socket.recv() => {
-                let Some(Ok(msg)) = msg else { return };
-                let Message::Text(text) = msg else {
-                    if matches!(msg, Message::Close(_)) { return; }
+            msg = session.next() => {
+                if !send(&mut socket, &msg).await { return; }
+            }
+            incoming = socket.recv() => {
+                let Some(Ok(incoming)) = incoming else { return };
+                let Message::Text(text) = incoming else {
+                    if matches!(incoming, Message::Close(_)) { return; }
                     continue;
                 };
                 let Ok(cmsg) = serde_json::from_str::<ClientMsg>(&text) else {
                     tracing::debug!("ignoring unparseable client message");
                     continue;
                 };
-                if !handle(socket, st, &mut revs, cmsg).await { return; }
+                if !handle(&mut socket, &st, &session, cmsg).await { return; }
             }
         }
     }
 }
 
-async fn handle(
-    socket: &mut WebSocket,
-    st: &AppState,
-    revs: &mut HashMap<String, u64>,
-    msg: ClientMsg,
-) -> bool {
+/// Returns `false` when the connection should close.
+async fn handle(socket: &mut WebSocket, st: &AppState, session: &Session, msg: ClientMsg) -> bool {
     match msg {
         ClientMsg::Hello { proto, .. } => {
             if proto != PROTO {
@@ -169,71 +248,47 @@ async fn handle(
                 .await;
                 return false;
             }
-            send(
-                socket,
-                &ServerMsg::Welcome {
-                    proto: PROTO,
-                    agent: env!("CARGO_PKG_VERSION").into(),
-                    host: st.host.clone(),
-                    session: format!("s_{:x}", now_ms()),
-                    time: now_ms(),
-                    caps: vec![],
-                },
-            )
-            .await
+            session.enqueue(ServerMsg::Welcome {
+                proto: PROTO,
+                agent: env!("CARGO_PKG_VERSION").into(),
+                host: st.host.clone(),
+                session: format!("s_{:x}", now_ms()),
+                time: now_ms(),
+                caps: vec![],
+            });
         }
         ClientMsg::Sub { req, topics } => {
             for t in topics {
-                revs.insert(t.topic.clone(), 0);
-                if !send_snap(socket, st, &t.topic, revs).await {
-                    return false;
-                }
+                session.subscribe(&t.topic, t.every);
             }
-            match req {
-                Some(req) => {
-                    send(
-                        socket,
-                        &ServerMsg::Res {
-                            req,
-                            ok: true,
-                            error: None,
-                        },
-                    )
-                    .await
-                }
-                None => true,
+            if let Some(req) = req {
+                session.enqueue(ServerMsg::Res {
+                    req,
+                    ok: true,
+                    error: None,
+                });
             }
         }
         ClientMsg::Unsub { topics } => {
             for t in topics {
-                revs.remove(&t);
-            }
-            true
-        }
-        ClientMsg::Resync { topic } => {
-            if revs.contains_key(&topic) {
-                send_snap(socket, st, &topic, revs).await
-            } else {
-                true
+                session.unsubscribe(&t);
             }
         }
+        ClientMsg::Resync { topic } => session.resync(&topic),
         ClientMsg::Act { req, action, .. } => {
             // Actions are not wired yet; answer honestly instead of pretending.
             tracing::info!(%action, "action requested");
-            send(
-                socket,
-                &ServerMsg::Res {
-                    req,
-                    ok: false,
-                    error: Some(ErrorBody {
-                        code: "not_available".into(),
-                        message: "Actions are not available yet.".into(),
-                    }),
-                },
-            )
-            .await
+            session.enqueue(ServerMsg::Res {
+                req,
+                ok: false,
+                error: Some(ErrorBody {
+                    code: "not_available".into(),
+                    message: "Actions are not available yet.".into(),
+                }),
+            });
         }
-        ClientMsg::Ack { .. } => true,
-        ClientMsg::Bye { .. } => false,
+        ClientMsg::Ack { .. } => {}
+        ClientMsg::Bye { .. } => return false,
     }
+    true
 }
