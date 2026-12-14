@@ -1,66 +1,88 @@
 package com.projectfuel.rustydeck
 
 import android.webkit.JavascriptInterface
-import android.webkit.WebView
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
+
+/** What the bridge needs from the activity. All calls arrive on a WebView binder thread. */
+interface BridgeHost {
+    fun connectAgent()
+    fun send(json: String)
+    fun closeAgent()
+    fun pageReady()
+    fun ui(block: () -> Unit)
+    fun battery(): JSONObject
+    fun haptic(kind: String)
+    fun setBrightness(level: Int)
+    fun setKeepOn(on: Boolean)
+    fun setOrientation(mode: String): Boolean
+    fun setNight(on: Boolean)
+    fun setPinned(on: Boolean)
+    fun setHomeApp(on: Boolean)
+    fun setVolumeKeysPaging(on: Boolean)
+    fun setSensors(on: Boolean): Boolean
+    fun deviceInfo(): JSONObject
+    fun openSystemSettings(kind: String): Boolean
+    val pairing: PairingStore
+}
 
 /**
- * Owns the agent WebSocket. The WebView only sees messages through this bridge and
- * never opens a network connection itself.
+ * The `RustyDeckNative` object the panel sees. Every public method here must be listed in
+ * web/packages/sdk/src/bridge.ts (tools/check-bridge.mjs enforces it). Callbacks into the page are
+ * `__rdOpen`, `__rdMessage`, `__rdClose` (relay, see native.ts) and the members of `window.rustydeck`\n * (`onLifecycle`, `onKey`, `onBack`, `onSensor`, `onUpdate`).
  */
-class Bridge(private val webView: WebView, private val agentUrl: String) {
-    private val client = OkHttpClient.Builder()
-        .pingInterval(15, TimeUnit.SECONDS)
-        .build()
-    private var socket: WebSocket? = null
+class Bridge(private val host: BridgeHost) {
+    // Agent connection (page contract in web/apps/panel/src/lib/native.ts).
+    @JavascriptInterface fun connect() { host.pageReady(); host.connectAgent() }
+    @JavascriptInterface fun send(json: String) = host.send(json)
+    @JavascriptInterface fun close() = host.closeAgent()
+
+    // Device.
+    @JavascriptInterface fun battery(): String = host.battery().toString()
+    @JavascriptInterface fun haptic(kind: String) = host.haptic(kind)
+    @JavascriptInterface fun setBrightness(level: Int) = host.setBrightness(level)
+    @JavascriptInterface fun setKeepOn(on: Boolean) = host.setKeepOn(on)
+    @JavascriptInterface fun setOrientation(mode: String): Boolean = host.setOrientation(mode)
+    @JavascriptInterface fun setNight(on: Boolean) = host.setNight(on)
+    @JavascriptInterface fun setPinned(on: Boolean) = host.setPinned(on)
+    @JavascriptInterface fun setHomeApp(on: Boolean) = host.setHomeApp(on)
+    @JavascriptInterface fun setVolumeKeysPaging(on: Boolean) = host.setVolumeKeysPaging(on)
+    @JavascriptInterface fun sensors(subscribe: Boolean): Boolean = host.setSensors(subscribe)
+    @JavascriptInterface fun deviceInfo(): String = host.deviceInfo().toString()
+    @JavascriptInterface fun openSystemSettings(kind: String): Boolean = host.openSystemSettings(kind)
+
+    // Paired computers.
+    @JavascriptInterface
+    fun pcs(): String {
+        val active = host.pairing.active()?.id
+        val arr = JSONArray()
+        for (p in host.pairing.list()) {
+            arr.put(JSONObject().put("id", p.id).put("name", p.name).put("checkCode", Pins.checkCode(p.fp))
+                .put("current", p.id == active))
+        }
+        return arr.toString()
+    }
 
     @JavascriptInterface
-    @Synchronized
-    fun connect() {
-        socket?.cancel()
-        val request = Request.Builder().url(agentUrl).build()
-        val self = arrayOfNulls<WebSocket>(1)
-        self[0] = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) = js("__rdOpen()", webSocket)
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                if (text.length <= MAX_FRAME) js("__rdMessage(" + JSONObject.quote(text) + ")", webSocket)
-            }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = js("__rdClose()", webSocket)
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = js("__rdClose()", webSocket)
-        })
-        socket = self[0]
+    fun selectPc(id: String): Boolean {
+        val ok = host.pairing.setActive(id)
+        if (ok) host.connectAgent()
+        return ok
     }
 
+    /** Stores the PC and its pin. The pairing-code claim over HTTPS is not implemented yet. */
     @JavascriptInterface
-    @Synchronized
-    fun send(json: String) {
-        socket?.send(json)
+    fun pairFromLink(link: String): Boolean {
+        val parsed = PairLink.parse(link) ?: return false
+        val pc = host.pairing.add(parsed)
+        host.pairing.setActive(pc.id)
+        return true
     }
 
-    @JavascriptInterface
-    @Synchronized
-    fun close() {
-        socket?.close(1000, null)
-    }
-
-    fun shutdown() {
-        socket?.cancel()
-        client.dispatcher.executorService.shutdown()
-    }
-
-    /** Ignore callbacks from a socket that has already been replaced. */
-    private fun js(call: String, from: WebSocket) {
-        if (from !== socket && socket != null) return
-        webView.post { webView.evaluateJavascript("window.$call", null) }
-    }
-
-    companion object {
-        const val MAX_FRAME = 256 * 1024
-    }
+    // Not implemented yet; they report false so the panel can hide the control.
+    @JavascriptInterface fun startQrScan(): Boolean = false
+    @JavascriptInterface fun wakePc(id: String): Boolean = false
+    @JavascriptInterface fun updateApp(): Boolean = false
 }
+
+
