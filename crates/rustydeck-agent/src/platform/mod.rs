@@ -7,6 +7,7 @@
 pub mod assets;
 mod executor;
 pub mod payload;
+pub mod shortcuts;
 #[cfg(not(windows))]
 mod unsupported;
 #[cfg(windows)]
@@ -153,6 +154,10 @@ pub struct Platform {
     pub media: Option<Arc<dyn MediaControl>>,
     pub volume: Option<Arc<dyn MasterVolume>>,
     pub assets: Arc<AssetStore>,
+    /// Starts programs for `launch` actions. `None` in demo mode and where unsupported.
+    pub launcher: Option<Arc<dyn shortcuts::Launcher>>,
+    /// Sends keys and text for `keys` and `text` actions.
+    pub input: Option<Arc<dyn shortcuts::KeyInput>>,
 }
 
 impl Platform {
@@ -164,7 +169,21 @@ impl Platform {
             media,
             volume,
             assets: Arc::new(AssetStore::default()),
+            launcher: None,
+            input: None,
         }
+    }
+
+    /// Add the shortcut adapters (`launch`, `keys`, `text`).
+    #[must_use]
+    pub fn with_shortcuts(
+        mut self,
+        launcher: Option<Arc<dyn shortcuts::Launcher>>,
+        input: Option<Arc<dyn shortcuts::KeyInput>>,
+    ) -> Self {
+        self.launcher = launcher;
+        self.input = input;
+        self
     }
 
     /// No adapters at all. Used by demo mode so demo clients never touch the real machine.
@@ -186,7 +205,10 @@ impl Platform {
         #[cfg(windows)]
         {
             let w = Arc::new(windows::WindowsPlatform);
-            Self::new(Some(w.clone()), Some(w))
+            Self::new(Some(w.clone()), Some(w)).with_shortcuts(
+                Some(Arc::new(shortcuts::StdLauncher)),
+                Some(Arc::new(shortcuts::WindowsInput)),
+            )
         }
         #[cfg(not(windows))]
         {

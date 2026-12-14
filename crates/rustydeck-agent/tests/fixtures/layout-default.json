@@ -1,0 +1,120 @@
+{
+  "grid": {
+    "cols": 12,
+    "rows": 6
+  },
+  "idleReturnSec": 60,
+  "pages": [
+    {
+      "home": true,
+      "id": "home",
+      "title": "Home",
+      "widgets": [
+        {
+          "at": {
+            "h": 2,
+            "w": 4,
+            "x": 0,
+            "y": 0
+          },
+          "id": "clock",
+          "type": "clock"
+        },
+        {
+          "at": {
+            "h": 3,
+            "w": 4,
+            "x": 4,
+            "y": 0
+          },
+          "id": "cpu",
+          "options": {
+            "critAt": 90,
+            "metric": "sys.cpu.usage",
+            "style": "gauge",
+            "warnAt": 70
+          },
+          "type": "metric"
+        },
+        {
+          "at": {
+            "h": 2,
+            "w": 4,
+            "x": 8,
+            "y": 0
+          },
+          "id": "mem",
+          "options": {
+            "metric": "sys.mem.usage",
+            "style": "tile",
+            "warnAt": 80
+          },
+          "type": "metric"
+        },
+        {
+          "at": {
+            "h": 3,
+            "w": 4,
+            "x": 0,
+            "y": 2
+          },
+          "id": "player",
+          "type": "now-playing"
+        },
+        {
+          "at": {
+            "h": 3,
+            "w": 4,
+            "x": 4,
+            "y": 3
+          },
+          "id": "net",
+          "options": {
+            "label": "Download",
+            "metric": "sys.net.rxBps",
+            "style": "chart"
+          },
+          "type": "metric"
+        },
+        {
+          "at": {
+            "h": 2,
+            "w": 4,
+            "x": 8,
+            "y": 2
+          },
+          "id": "vol",
+          "type": "volume"
+        },
+        {
+          "at": {
+            "h": 2,
+            "w": 4,
+            "x": 8,
+            "y": 4
+          },
+          "id": "acts",
+          "options": {
+            "actions": [
+              {
+                "id": "media.prev",
+                "label": "Previous"
+              },
+              {
+                "id": "media.playPause",
+                "label": "Play or pause"
+              },
+              {
+                "id": "media.next",
+                "label": "Next"
+              }
+            ],
+            "label": "Media"
+          },
+          "type": "action-grid"
+        }
+      ]
+    }
+  ],
+  "schema": 1
+}

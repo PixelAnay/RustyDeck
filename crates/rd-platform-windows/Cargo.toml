@@ -3,7 +3,7 @@ name = "rd-platform-windows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Windows media session and master volume adapters. The only crate with Windows API calls."
+description = "Windows adapters (media, volume, tray support, input). The only crate with Windows API calls."
 
 [lints.rust]
 unsafe_code = "deny"
@@ -15,6 +15,9 @@ missing_errors_doc = "allow"
 must_use_candidate = "allow"
 cast_precision_loss = "allow"
 cast_possible_truncation = "allow"
+single_match_else = "allow"
+# Out-pointers to FFI calls are written as `&mut x`.
+borrow_as_ptr = "allow"
 
 [dependencies]
 thiserror = "2"
@@ -28,6 +31,14 @@ windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Media_Audio",
   "Win32_Media_Audio_Endpoints",
+  "Win32_Security",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",

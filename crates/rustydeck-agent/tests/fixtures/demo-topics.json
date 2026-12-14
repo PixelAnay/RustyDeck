@@ -1,0 +1,130 @@
+{
+  "audio.master": {
+    "canControl": true,
+    "muted": false,
+    "volume": 42
+  },
+  "events": {
+    "seq": 0
+  },
+  "inbox": {
+    "items": [
+      {
+        "at": 1699999880000,
+        "id": "demo-1",
+        "level": "ok",
+        "text": "Demo data",
+        "title": "Build passed"
+      },
+      {
+        "at": 1699996400000,
+        "id": "demo-2",
+        "level": "warn",
+        "title": "Disk D: is 67% full"
+      }
+    ]
+  },
+  "media.now": {
+    "active": true,
+    "album": "Loopback",
+    "app": "Demo Player",
+    "artist": "The Sine Waves",
+    "artwork": null,
+    "durationMs": 214000,
+    "playing": true,
+    "positionMs": 3000,
+    "state": "playing",
+    "title": "Night Drive"
+  },
+  "push.demo": {
+    "level": "ok",
+    "value": "Build passed"
+  },
+  "sys.cpu": {
+    "cores": [
+      67.0,
+      67.9,
+      58.6,
+      47.9,
+      45.4,
+      53.6,
+      64.8,
+      68.8
+    ],
+    "freqMhz": 3600,
+    "history": [
+      40.0,
+      46.0,
+      51.7,
+      56.9
+    ],
+    "tempC": 53.7,
+    "usage": 56.9
+  },
+  "sys.disk": {
+    "volumes": [
+      {
+        "fs": "NTFS",
+        "mount": "C:\\",
+        "name": "System",
+        "readBps": 3363277.520046668,
+        "totalBytes": 1000000000000,
+        "usedBytes": 612000000000,
+        "writeBps": 800000.0
+      },
+      {
+        "fs": "NTFS",
+        "mount": "D:\\",
+        "name": "Games",
+        "readBps": null,
+        "totalBytes": 2000000000000,
+        "usedBytes": 1340000000000,
+        "writeBps": null
+      }
+    ]
+  },
+  "sys.mem": {
+    "history": [
+      65.0,
+      65.0,
+      64.8,
+      64.6
+    ],
+    "swapTotalBytes": 4294967296,
+    "swapUsedBytes": 1073741824,
+    "totalBytes": 17179869184,
+    "usage": 64.6,
+    "usedBytes": 11103417938
+  },
+  "sys.net": {
+    "interfaces": {
+      "Ethernet": {
+        "rxBps": 2341471.0,
+        "txBps": 421912.1
+      }
+    },
+    "rxBps": 2341471.0,
+    "rxHistory": [
+      1500000.0,
+      1827194.7,
+      2118369.8,
+      2341471.0
+    ],
+    "txBps": 421912.1,
+    "txHistory": [
+      440000.0,
+      437962.7,
+      431892.1,
+      421912.1
+    ]
+  },
+  "weather.now": {
+    "asOf": 1700000000000,
+    "condition": "partly",
+    "highC": 21,
+    "lowC": 12,
+    "place": "Demo City",
+    "stale": false,
+    "tempC": 18
+  }
+}

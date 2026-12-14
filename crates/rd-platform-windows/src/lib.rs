@@ -5,9 +5,19 @@
 //! the plain data types and pure helpers exist.
 
 #[cfg(windows)]
+pub mod autostart;
+#[cfg(windows)]
+pub mod clipboard;
+#[cfg(windows)]
 mod com;
 #[cfg(windows)]
+pub mod input;
+#[cfg(windows)]
 mod media;
+#[cfg(windows)]
+pub mod msgloop;
+#[cfg(windows)]
+pub mod shell;
 #[cfg(windows)]
 mod volume;
 

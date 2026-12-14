@@ -20,6 +20,9 @@ const LAN_PORT: u16 = 47601;
 const TOKEN: &str = "test-token";
 
 /// (method, path, exposed on the local listener, exposed on the LAN listener)
+///
+/// `/asset/<id>` is local and USB only and answers 404 for an unknown id, so this table cannot tell it from a
+/// missing route; `tests/assets_http.rs` covers it with a stored asset on all three listeners.
 const TABLE: &[(&str, &str, bool, bool)] = &[
     ("GET", "/", true, true),
     ("GET", "/healthz", true, true),

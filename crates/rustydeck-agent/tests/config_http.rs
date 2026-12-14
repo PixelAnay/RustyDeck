@@ -229,3 +229,49 @@ async fn bad_sections_and_bodies_are_400() {
     assert_eq!(s, StatusCode::NOT_FOUND);
     assert!(!f.dir.path().join("layouts/kitchen.toml").exists());
 }
+
+async fn put_get_layout(f: &Fixture, layout: &Value) -> Value {
+    let path = "/api/config/layouts/default";
+    let (_, cur) = call(&f.app, req(Method::GET, path, None, None)).await;
+    let tag = format!("\"{}\"", cur["revision"].as_str().expect("rev"));
+    let (s, put) = call(&f.app, req(Method::PUT, path, Some(&tag), Some(layout))).await;
+    assert_eq!(s, StatusCode::OK, "{put}");
+    let (s, got) = call(&f.app, req(Method::GET, path, None, None)).await;
+    assert_eq!(s, StatusCode::OK);
+    // The file on disk is what GET reads; the live topic must carry the same data.
+    assert_eq!(f.hub.snapshot("layout").expect("topic").1, got["data"]);
+    got["data"].clone()
+}
+
+#[tokio::test]
+async fn editor_layout_shape_round_trips_through_put_and_get() {
+    let f = fixture();
+    // Exactly what the editor writes: schema, grid, pages with `hidden`, `at` as an object, nulls already stripped.
+    let layout = json!({
+        "schema": 1,
+        "grid": {"cols": 12, "rows": 6},
+        "pages": [
+            {"id": "home", "title": "Home", "widgets": [
+                {"id": "w1", "type": "clock", "at": {"x": 0, "y": 0, "w": 4, "h": 2}, "options": {"seconds": false}},
+                {"id": "w2", "type": "metric", "at": {"x": 4, "y": 0, "w": 4, "h": 3},
+                 "options": {"metric": "sys.cpu.usage", "style": "gauge", "warnAt": 70}}
+            ]},
+            {"id": "spare", "title": "Spare", "hidden": true, "widgets": []}
+        ]
+    });
+    assert_eq!(put_get_layout(&f, &layout).await, layout);
+}
+
+#[tokio::test]
+async fn legacy_layouts_without_a_grid_stay_readable() {
+    let f = fixture();
+    let legacy = json!({
+        "schema": 1,
+        "pages": [{"id": "home", "title": "Home", "widgets": [
+            {"id": "clock", "type": "clock", "x": 0, "y": 0, "w": 2, "h": 1},
+            {"id": "cpu", "type": "metric", "topic": "sys.cpu", "x": 2, "y": 0, "w": 2, "h": 1},
+            {"id": "old", "type": "net", "at": [0, 1, 3, 1]}
+        ]}]
+    });
+    assert_eq!(put_get_layout(&f, &legacy).await, legacy);
+}

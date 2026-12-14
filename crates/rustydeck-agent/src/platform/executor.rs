@@ -1,4 +1,5 @@
-//! Routes the built-in media and volume action ids to the platform adapters.
+//! Routes the built-in media and volume action ids, and the `launch`, `keys` and `text` kinds, to the platform
+//! adapters.
 //!
 //! The phone sends only an id and small typed args. The ids are fixed here; they work without an `actions.toml`
 //! entry (`builtin_spec`), and a config entry with the same id and kind `media`, `audio` or `platform` is routed
@@ -9,6 +10,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use super::payload::level_from_percent;
+use super::shortcuts::{self, ShortcutExecutor};
 use super::{MediaCmd, Platform, PlatformError};
 use crate::actions::{ActionError, ActionSpec, BoxFuture, Executor, Risk, StubExecutor};
 
@@ -96,12 +98,14 @@ fn map_err(e: PlatformError) -> ActionError {
 /// Executor that runs media and volume actions on the platform adapters and hands every other kind to the stub.
 pub struct PlatformExecutor {
     platform: Platform,
+    shortcuts: ShortcutExecutor,
     fallback: StubExecutor,
 }
 
 impl PlatformExecutor {
     pub fn new(platform: Platform) -> Self {
         Self {
+            shortcuts: ShortcutExecutor::new(platform.launcher.clone(), platform.input.clone()),
             platform,
             fallback: StubExecutor,
         }
@@ -143,6 +147,9 @@ impl Executor for PlatformExecutor {
         spec: &'a ActionSpec,
         args: &'a Value,
     ) -> BoxFuture<'a, Result<(), ActionError>> {
+        if shortcuts::handles(&spec.kind) {
+            return Box::pin(self.shortcuts.run(spec));
+        }
         let routed = matches!(spec.kind.as_str(), "platform" | "media" | "audio")
             .then(|| parse_action(&spec.id, args))
             .flatten();
@@ -153,6 +160,7 @@ impl Executor for PlatformExecutor {
                 // The adapters block on OS calls.
                 let this = Self {
                     platform: self.platform.clone(),
+                    shortcuts: self.shortcuts.clone(),
                     fallback: StubExecutor,
                 };
                 let this = Arc::new(this);

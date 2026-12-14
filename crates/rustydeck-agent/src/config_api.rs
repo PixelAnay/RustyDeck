@@ -118,7 +118,6 @@ fn default_text(section: &Section) -> String {
             if let Some(o) = v.as_object_mut() {
                 o.remove("version");
                 o.insert("schema".into(), json!(1));
-                o.insert("home".into(), json!("home"));
             }
             let mut doc = DocumentMut::new();
             if let Ok(Item::Table(t)) = json_to_item(&v) {
@@ -461,7 +460,18 @@ mod tests {
             .iter()
             .filter_map(|w| w["type"].as_str())
             .collect();
-        assert_eq!(kinds, ["clock", "metric", "metric", "net", "action-grid"]);
+        assert_eq!(
+            kinds,
+            [
+                "clock",
+                "metric",
+                "metric",
+                "now-playing",
+                "metric",
+                "volume",
+                "action-grid"
+            ]
+        );
         assert!(dir.path().join("layouts/default.toml").exists());
         assert!(dir.path().join("settings.toml").exists());
         let (_, published) = hub.snapshot("layout").expect("layout topic");
@@ -506,7 +516,7 @@ mod tests {
         assert_eq!(saved.data, data);
         let (_, p) = hub.snapshot("layout").expect("topic");
         assert_eq!(p["pages"][0]["title"], "Desk");
-        assert_eq!(p["pages"][0]["widgets"].as_array().expect("w").len(), 4);
+        assert_eq!(p["pages"][0]["widgets"].as_array().expect("w").len(), 6);
     }
 
     #[test]

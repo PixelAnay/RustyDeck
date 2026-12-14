@@ -2,8 +2,8 @@
 //! or a URL. What an id does is defined on the PC, in the `actions` config section.
 //!
 //! Checks run in this order: known id, trusted caller, enabled, rate limits, hold nonce (dangerous only), then the
-//! [`Executor`]. Real OS execution is a later milestone; [`StubExecutor`] only knows `noop`, `test` and a `launch`
-//! stub that validates its options and reports `not_available`.
+//! [`Executor`]. [`StubExecutor`] only knows `noop`, `test` and a `launch` stub that reports `not_available`; the
+//! real executor is `platform::PlatformExecutor`.
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
@@ -111,7 +111,7 @@ pub fn parse_registry(data: &Value) -> Result<Vec<ActionSpec>, RegistryError> {
     };
     let mut out: Vec<ActionSpec> = Vec::with_capacity(list.len());
     for (index, v) in list.iter().enumerate() {
-        let spec: ActionSpec =
+        let mut spec: ActionSpec =
             serde_json::from_value(v.clone()).map_err(|e| RegistryError::Entry {
                 index,
                 message: e.to_string(),
@@ -124,6 +124,11 @@ pub fn parse_registry(data: &Value) -> Result<Vec<ActionSpec>, RegistryError> {
         }
         if out.iter().any(|s| s.id == spec.id) {
             return Err(RegistryError::Duplicate(spec.id));
+        }
+        // Launching programs and sending keys have visible side effects: never below `confirm`, which also gives
+        // them the lower per-session rate limit.
+        if spec.risk == Risk::Safe && crate::platform::shortcuts::handles(&spec.kind) {
+            spec.risk = Risk::Confirm;
         }
         out.push(spec);
     }

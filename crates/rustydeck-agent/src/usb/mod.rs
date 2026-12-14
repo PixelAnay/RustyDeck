@@ -1,7 +1,7 @@
 //! USB listener and adb device management (BLUEPRINT 8.2, 10.4; TODO M3.4, M3.5).
 //!
 //! * [`spawn`] binds `127.0.0.1:<port>` (HTTPS, self-signed leaf made once and kept in the config dir), serves
-//!   [`usb_router`] (`/ws` only, device key required) and starts the supervised device loop that links phones.
+//!   [`usb_router`] (`/ws` and optionally `/asset/<id>`, device key required) and starts the supervised device loop that links phones.
 //! * The phone reaches the listener through `adb reverse tcp:<device_port> tcp:<port>` and connects to
 //!   `wss://127.0.0.1:<device_port>/ws`, pinning the leaf SHA-256 pushed by [`push_pin`].
 //! * The device key travels in the [`KEY_HEADER`] header of the WebSocket upgrade (the native `AgentConnection`
@@ -33,7 +33,7 @@ pub use cert::{crypto_provider, fingerprint_of, UsbIdentity};
 pub use devices::{run as devices_run, DeviceContext, DevicesError, TOPIC as DEVICES_TOPIC};
 pub use keys::DeviceKeys;
 pub use provision::{parse_key_reply, push_pin, read_device_key, ProvisionError, APP_PACKAGE};
-pub use router::{usb_router, KEY_HEADER};
+pub use router::{usb_router, usb_router_with_assets, KEY_HEADER};
 
 use crate::hub::Hub;
 use crate::supervisor::{RestartPolicy, Supervisor, TaskHandle};
@@ -66,6 +66,8 @@ pub struct UsbConfig {
     /// adb server address.
     pub adb_addr: String,
     pub quirks: QuirkTable,
+    /// Artwork served at `GET /asset/<id>` (device key required). `None` serves no assets.
+    pub assets: Option<Arc<crate::platform::AssetStore>>,
 }
 
 impl UsbConfig {
@@ -76,6 +78,7 @@ impl UsbConfig {
             device_port: DEFAULT_DEVICE_PORT,
             adb_addr: DEFAULT_ADB_ADDR.to_owned(),
             quirks: QuirkTable::builtin(),
+            assets: None,
         }
     }
 }
@@ -125,7 +128,7 @@ pub async fn spawn(
     let first = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, cfg.port))).await?;
     let port = first.local_addr()?.port();
     let keys = Arc::new(DeviceKeys::new());
-    let app = usb_router(keys.clone(), handler);
+    let app = usb_router_with_assets(keys.clone(), handler, cfg.assets.clone());
 
     let slot = Arc::new(Mutex::new(Some(first)));
     let listener_task = supervisor.spawn("usb-listener", RestartPolicy::default(), {

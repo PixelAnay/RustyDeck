@@ -1,7 +1,8 @@
 //! HTTP and WebSocket listeners. Each listener has its own router and its own auth layer (BLUEPRINT 8, 10).
 //!
 //! - [`local_router`]: loopback only. Host and Origin are pinned (DNS rebinding, CSRF); `/api/*` needs the local
-//!   session cookie or the bearer token.
+//!   session cookie or the bearer token. Serves the panel at `/panel/`, the editor at `/editor/` and artwork at
+//!   `/asset/<id>` (also on the USB listener, never on the Wi-Fi one).
 //! - [`lan_router`]: the browser-on-Wi-Fi listener. Panel and `/ws` only. No `/api`, so the editor can never be
 //!   reached from the network. Device auth for this listener arrives with pairing (M5).
 
@@ -27,6 +28,7 @@ use crate::auth::{LocalAuth, COOKIE_NAME};
 use crate::config_api::{ApiError, ConfigApi, Section};
 use crate::hub::{Hub, Session};
 use crate::logging::LogRing;
+use crate::platform::AssetStore;
 use crate::supervisor::Supervisor;
 
 #[derive(Clone)]
@@ -40,6 +42,8 @@ pub struct AppState {
     pub demo: bool,
     pub config: Option<Arc<ConfigApi>>,
     pub actions: Arc<Actions>,
+    /// Artwork served at `/asset/<id>` on the local listener.
+    pub assets: Arc<AssetStore>,
     /// Set by the router constructors: whether `act` on this listener comes from an authenticated device.
     trusted: bool,
 }
@@ -56,6 +60,7 @@ impl AppState {
             demo: false,
             config: None,
             actions: Arc::new(Actions::new(Arc::new(StubExecutor))),
+            assets: Arc::new(AssetStore::default()),
             trusted: false,
         }
     }
@@ -73,14 +78,36 @@ impl AppState {
     }
 
     #[must_use]
+    pub fn with_assets(mut self, assets: Arc<AssetStore>) -> Self {
+        self.assets = assets;
+        self
+    }
+
+    #[must_use]
     pub fn with_actions(mut self, actions: Arc<Actions>) -> Self {
         self.actions = actions;
         self
     }
 }
 
-/// Router for the loopback listener bound on `port`.
-pub fn local_router(mut state: AppState, panel_dir: PathBuf, port: u16) -> Router {
+/// Router for the loopback listener bound on `port`, without the editor.
+pub fn local_router(state: AppState, panel_dir: PathBuf, port: u16) -> Router {
+    local_router_with_editor(state, panel_dir, None, port)
+}
+
+/// True when `dir` holds a built web app.
+fn has_index(dir: &std::path::Path) -> bool {
+    dir.join("index.html").is_file()
+}
+
+/// Like [`local_router`], and serves the built editor at `/editor/` when `editor_dir` has an `index.html`. The root
+/// path then redirects to the editor, else to the panel.
+pub fn local_router_with_editor(
+    mut state: AppState,
+    panel_dir: PathBuf,
+    editor_dir: Option<PathBuf>,
+    port: u16,
+) -> Router {
     // Loopback is the machine owner; Host and Origin are pinned below.
     state.trusted = true;
     let api = Router::new()
@@ -94,18 +121,36 @@ pub fn local_router(mut state: AppState, panel_dir: PathBuf, port: u16) -> Route
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
         // Session bootstrap takes no cookie: GET reports whether there is one, POST trades the token for it.
         .route("/session", post(login).get(session_info));
-    Router::new()
-        .route("/", get(|| async { Redirect::temporary("/panel/") }))
+    let editor_dir = editor_dir.filter(|d| has_index(d));
+    let home = if editor_dir.is_some() {
+        "/editor/"
+    } else {
+        "/panel/"
+    };
+    let mut app = Router::new()
+        .route("/", get(move || async move { Redirect::temporary(home) }))
         .route("/ws", get(ws_handler))
         .route("/healthz", get(|| async { "ok" }))
+        .route("/asset/{id}", get(asset))
         .nest("/api", api)
         .nest_service(
             "/panel",
             ServeDir::new(panel_dir).append_index_html_on_directories(true),
-        )
-        .layer(middleware::from_fn(origin_guard))
+        );
+    if let Some(dir) = editor_dir {
+        app = app.nest_service(
+            "/editor",
+            ServeDir::new(dir).append_index_html_on_directories(true),
+        );
+    }
+    app.layer(middleware::from_fn(origin_guard))
         .layer(middleware::from_fn_with_state(Arc::new(port), host_guard))
         .with_state(state)
+}
+
+/// `GET /asset/<id>`: artwork from the in-memory store. Local and USB listeners only.
+async fn asset(State(st): State<AppState>, Path(id): Path<String>) -> Response {
+    st.assets.response(&id)
 }
 
 /// Router for the Wi-Fi browser listener. Panel and WebSocket only.

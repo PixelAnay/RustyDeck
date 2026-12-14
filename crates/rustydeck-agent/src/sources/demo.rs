@@ -139,32 +139,60 @@ fn publish_tick(ctx: &SourceCtx, rings: &mut [Ring; 4], tick: u32) {
             },
         ]),
     );
-    ctx.publish(
-        "media.now",
-        json!({
-            "app": "Demo Player",
-            "title": "Night Drive",
-            "artist": "The Sine Waves",
-            "album": "Loopback",
-            "artId": null,
-            "playing": true,
-            "positionSecs": u64::from(tick) % TRACK_SECS,
-            "durationSecs": TRACK_SECS,
-            "canSeek": true,
-        }),
-    );
+    ctx.publish("media.now", demo_media(tick));
 }
 
-/// Static topics that only change when a user acts.
+/// `media.now` as the panel reads it (`MediaNow` in topics.ts). The same keys as the real source, times in ms.
+fn demo_media(tick: u32) -> serde_json::Value {
+    json!({
+        "active": true,
+        "state": "playing",
+        "playing": true,
+        "app": "Demo Player",
+        "title": "Night Drive",
+        "artist": "The Sine Waves",
+        "album": "Loopback",
+        "positionMs": (u64::from(tick) % TRACK_SECS) * 1000,
+        "durationMs": TRACK_SECS * 1000,
+        "artwork": null,
+    })
+}
+
+/// Topics that only change when a user acts, with `now_ms` (unix milliseconds) for the time stamps.
+pub fn static_topics(now_ms: u64) -> Vec<(&'static str, serde_json::Value)> {
+    vec![
+        (
+            "audio.master",
+            json!({"volume": 42, "muted": false, "canControl": true}),
+        ),
+        ("push.demo", json!({"value": "Build passed", "level": "ok"})),
+        ("events", json!({"seq": 0})),
+        (
+            "inbox",
+            json!({"items": [
+                {"id": "demo-1", "title": "Build passed", "text": "Demo data", "level": "ok", "at": now_ms.saturating_sub(120_000)},
+                {"id": "demo-2", "title": "Disk D: is 67% full", "level": "warn", "at": now_ms.saturating_sub(3_600_000)},
+            ]}),
+        ),
+        (
+            "weather.now",
+            json!({
+                "tempC": 18, "condition": "partly", "place": "Demo City",
+                "highC": 21, "lowC": 12, "stale": false, "asOf": now_ms,
+            }),
+        ),
+    ]
+}
+
+/// Publish [`static_topics`] at the current time.
 pub fn publish_static(hub: &Arc<crate::hub::Hub>) {
-    hub.publish(
-        "audio.master",
-        json!({"volume": 42, "muted": false, "canControl": true}),
-    );
-    hub.publish("push.demo", json!({"value": "Build passed", "level": "ok"}));
-    hub.publish("events", json!({"seq": 0}));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    for (topic, value) in static_topics(now) {
+        hub.publish(topic, value);
+    }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +212,61 @@ mod tests {
         for t in ["audio.master", "push.demo", "events"] {
             assert!(hub.snapshot(t).is_some(), "{t} missing");
         }
+    }
+
+    const NOW_MS: u64 = 1_700_000_000_000;
+    const FIXTURE_TICKS: u32 = 4;
+
+    fn fixture_path(name: &str) -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("fixtures")
+            .join(name)
+    }
+
+    /// Compares `actual` with the JSON fixture. `UPDATE_FIXTURES=1` rewrites the file instead.
+    fn check_fixture(name: &str, actual: &serde_json::Value) {
+        let path = fixture_path(name);
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            let text = serde_json::to_string_pretty(actual).expect("json") + "\n";
+            std::fs::create_dir_all(path.parent().expect("dir")).expect("mkdir");
+            std::fs::write(&path, text).expect("write fixture");
+            return;
+        }
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{}: {e} (run with UPDATE_FIXTURES=1)", path.display()));
+        let expected: serde_json::Value = serde_json::from_str(&text).expect("fixture is JSON");
+        assert_eq!(
+            &expected, actual,
+            "{name} changed; web fixtures must follow"
+        );
+    }
+
+    #[tokio::test]
+    async fn demo_topics_match_the_web_fixture() {
+        let hub = Arc::new(Hub::new());
+        let ctx = SourceCtx::new(hub.clone(), CancellationToken::new(), TOPICS.to_vec());
+        let mut rings = [
+            Ring::new(HISTORY_LEN),
+            Ring::new(HISTORY_LEN),
+            Ring::new(HISTORY_LEN),
+            Ring::new(HISTORY_LEN),
+        ];
+        for tick in 0..FIXTURE_TICKS {
+            publish_tick(&ctx, &mut rings, tick);
+        }
+        let mut all = serde_json::Map::new();
+        for t in ["sys.cpu", "sys.mem", "sys.net", "sys.disk", "media.now"] {
+            all.insert(t.into(), hub.snapshot(t).expect("topic").1);
+        }
+        for (topic, value) in static_topics(NOW_MS) {
+            all.insert(topic.into(), value);
+        }
+        check_fixture("demo-topics.json", &serde_json::Value::Object(all));
+    }
+
+    #[test]
+    fn default_layout_matches_the_web_fixture() {
+        check_fixture("layout-default.json", &crate::sources::default_layout());
     }
 }

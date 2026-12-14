@@ -1,4 +1,5 @@
-//! The USB listener's router: `/ws` and nothing else (BLUEPRINT 8.1, 10.2). Every other path is a 404.
+//! The USB listener's router: `/ws` and, when an artwork store is given, `/asset/<id>` (BLUEPRINT 8.1, 10.2). Every
+//! other path is a 404, and both routes need the device key.
 //!
 //! The phone reaches this router through `adb reverse`, so the `Host` it sends names the phone-side port, not ours;
 //! there is no Host check. Auth is the device key in the [`KEY_HEADER`] request header, set by the native shell.
@@ -7,7 +8,7 @@
 use std::sync::Arc;
 
 use axum::extract::ws::WebSocketUpgrade;
-use axum::extract::{Request, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{header, HeaderName, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -16,6 +17,7 @@ use axum::Router;
 
 use super::keys::DeviceKeys;
 use super::SessionHandler;
+use crate::platform::AssetStore;
 
 /// Request header that carries the device key on the WebSocket upgrade.
 pub const KEY_HEADER: &str = "x-rustydeck-key";
@@ -25,13 +27,30 @@ const MAX_FRAME: usize = 256 * 1024;
 struct UsbState {
     keys: Arc<DeviceKeys>,
     handler: SessionHandler,
+    assets: Option<Arc<AssetStore>>,
 }
 
-/// Router for the USB listener.
+/// Router for the USB listener: `/ws` only.
 pub fn usb_router(keys: Arc<DeviceKeys>, handler: SessionHandler) -> Router {
-    let state = UsbState { keys, handler };
-    Router::new()
-        .route("/ws", get(ws))
+    usb_router_with_assets(keys, handler, None)
+}
+
+/// Like [`usb_router`], and with `assets` also serves `GET /asset/<id>` (artwork for the panel on the phone).
+pub fn usb_router_with_assets(
+    keys: Arc<DeviceKeys>,
+    handler: SessionHandler,
+    assets: Option<Arc<AssetStore>>,
+) -> Router {
+    let state = UsbState {
+        keys,
+        handler,
+        assets,
+    };
+    let mut app = Router::new().route("/ws", get(ws));
+    if state.assets.is_some() {
+        app = app.route("/asset/{id}", get(asset));
+    }
+    app
         // `route_layer`: only the matched `/ws` route is guarded; unknown paths stay plain 404s.
         .route_layer(middleware::from_fn_with_state(state.clone(), require_key))
         .with_state(state)
@@ -48,6 +67,13 @@ async fn require_key(State(st): State<UsbState>, req: Request, next: Next) -> Re
     match key {
         Some(k) if st.keys.verify(k) => next.run(req).await,
         _ => StatusCode::UNAUTHORIZED.into_response(),
+    }
+}
+
+async fn asset(State(st): State<UsbState>, Path(id): Path<String>) -> Response {
+    match st.assets {
+        Some(a) => a.response(&id),
+        None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 

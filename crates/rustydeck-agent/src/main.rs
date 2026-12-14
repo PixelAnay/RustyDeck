@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -10,7 +11,7 @@ use rustydeck_agent::hub::Hub;
 use rustydeck_agent::platform::{Platform, PlatformExecutor};
 use rustydeck_agent::server::{self, AppState};
 use rustydeck_agent::supervisor::Supervisor;
-use rustydeck_agent::{demand, logging, sources};
+use rustydeck_agent::{demand, logging, sources, tray};
 use tokio_util::sync::CancellationToken;
 
 /// Default per-user data directory (config, logs, `local-token`).
@@ -36,7 +37,26 @@ struct Options {
     port: u16,
     lan_port: Option<u16>,
     panel: PathBuf,
+    editor: Option<PathBuf>,
+    /// No tray icon and no error dialogs (servers, tests, measurements).
+    no_tray: bool,
     dir: PathBuf,
+}
+
+/// The built editor sits next to the built panel: `web/apps/panel/dist` and `web/apps/editor/dist`.
+fn default_editor_dir(panel: &Path) -> PathBuf {
+    let app = if panel.file_name().is_some_and(|n| n == "dist") {
+        panel.parent().and_then(Path::parent)
+    } else {
+        panel.parent()
+    };
+    match app {
+        Some(apps) if panel.file_name().is_some_and(|n| n == "dist") => {
+            apps.join("editor").join("dist")
+        }
+        Some(parent) => parent.join("editor"),
+        None => PathBuf::from("web/apps/editor/dist"),
+    }
 }
 
 fn parse_args() -> anyhow::Result<Option<Options>> {
@@ -46,6 +66,8 @@ fn parse_args() -> anyhow::Result<Option<Options>> {
         port: DEFAULT_PORT,
         lan_port: None,
         panel: PathBuf::from("web/apps/panel/dist"),
+        editor: None,
+        no_tray: false,
         dir: default_dir(),
     };
     let mut args = std::env::args().skip(1);
@@ -57,12 +79,18 @@ fn parse_args() -> anyhow::Result<Option<Options>> {
             }
             "--demo" => o.demo = true,
             "--lan" => o.lan = true,
+            "--no-tray" => o.no_tray = true,
             "--port" => o.port = args.next().context("--port needs a value")?.parse()?,
             "--lan-port" => {
                 o.lan_port = Some(args.next().context("--lan-port needs a value")?.parse()?);
             }
             "--panel-dir" => {
                 o.panel = PathBuf::from(args.next().context("--panel-dir needs a value")?);
+            }
+            "--editor-dir" => {
+                o.editor = Some(PathBuf::from(
+                    args.next().context("--editor-dir needs a value")?,
+                ));
             }
             "--config" => o.dir = PathBuf::from(args.next().context("--config needs a value")?),
             other => anyhow::bail!("unknown argument: {other}"),
@@ -75,12 +103,47 @@ async fn stopped(token: CancellationToken) {
     token.cancelled().await;
 }
 
-#[allow(clippy::too_many_lines)] // linear startup sequence
-#[tokio::main(worker_threads = 2)]
-async fn main() -> anyhow::Result<()> {
-    let Some(opts) = parse_args()? else {
-        return Ok(());
+/// Tell the user why the agent did not start. On Windows this is a native message box (BLUEPRINT 7.8), so a
+/// double-clicked agent never exits silently. `--no-tray` keeps it to stderr.
+fn report_fatal(error: &anyhow::Error, dialog: bool) {
+    let text = format!("{error:#}");
+    eprintln!("rustydeck-agent could not start: {text}");
+    #[cfg(windows)]
+    if dialog {
+        rd_platform_windows::shell::error_box(
+            "RustyDeck could not start",
+            &format!(
+                "{text}\n\nThe log has the same text. Fix the cause and start RustyDeck again."
+            ),
+        );
+    }
+    #[cfg(not(windows))]
+    let _ = dialog;
+}
+
+fn main() -> ExitCode {
+    let dialog = !std::env::args().any(|a| a == "--no-tray");
+    let result = match parse_args() {
+        Ok(None) => return ExitCode::SUCCESS,
+        Ok(Some(opts)) => tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .context("start the async runtime")
+            .and_then(|rt| rt.block_on(run(opts))),
+        Err(e) => Err(e),
     };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            report_fatal(&e, dialog);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Start logging, then run the agent; a failure is logged before the file appender closes.
+async fn run(opts: Options) -> anyhow::Result<()> {
     let log = match logging::init(Some(&opts.dir.join("logs"))) {
         Ok(l) => l,
         Err(e) => {
@@ -90,10 +153,19 @@ async fn main() -> anyhow::Result<()> {
             l
         }
     };
+    let result = serve(opts, log.ring.clone()).await;
+    if let Err(e) = &result {
+        tracing::error!("startup or shutdown failed: {e:#}");
+    }
+    result
+}
 
+#[allow(clippy::too_many_lines)] // linear startup sequence
+async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
     let hub = Arc::new(Hub::new());
     let supervisor = Supervisor::new();
     let platform = Platform::for_mode(opts.demo);
+    let assets = platform.assets.clone();
     let _controllers = sources::start_with(
         &supervisor,
         &hub,
@@ -108,14 +180,10 @@ async fn main() -> anyhow::Result<()> {
         Err(e) => tracing::warn!(error = %e, "cannot write the local token file"),
     }
     let actions = Arc::new(Actions::new(Arc::new(PlatformExecutor::new(platform))));
-    let mut state = AppState::new(
-        hub.clone(),
-        supervisor.clone(),
-        auth.clone(),
-        log.ring.clone(),
-    )
-    .with_demo(opts.demo)
-    .with_actions(actions.clone());
+    let mut state = AppState::new(hub.clone(), supervisor.clone(), auth.clone(), ring)
+        .with_demo(opts.demo)
+        .with_assets(assets.clone())
+        .with_actions(actions.clone());
     // Config files win over the built-in defaults published by `sources::start`.
     match ConfigApi::open(&opts.dir, hub, actions) {
         Ok(cfg) => state = state.with_config(cfg),
@@ -123,10 +191,27 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let local_addr = SocketAddr::from(([127, 0, 0, 1], opts.port));
-    let local = tokio::net::TcpListener::bind(local_addr)
-        .await
-        .with_context(|| format!("bind {local_addr}; is another agent running? try --port"))?;
-    let local_app = server::local_router(state.clone(), opts.panel.clone(), opts.port);
+    let local = tokio::net::TcpListener::bind(local_addr).await.with_context(|| {
+        format!(
+            "Port {} is already in use on this computer. Another RustyDeck may be running (check the tray). \
+             Quit it, or start this one with --port <other number>",
+            opts.port
+        )
+    })?;
+    let editor_dir = opts
+        .editor
+        .clone()
+        .unwrap_or_else(|| default_editor_dir(&opts.panel));
+    let has_editor = editor_dir.join("index.html").is_file();
+    if !has_editor {
+        tracing::warn!(dir = %editor_dir.display(), "no built editor found; / opens the panel (use --editor-dir)");
+    }
+    let local_app = server::local_router_with_editor(
+        state.clone(),
+        opts.panel.clone(),
+        Some(editor_dir),
+        opts.port,
+    );
     tracing::info!(
         "local listener on http://{local_addr} (demo: {})",
         opts.demo
@@ -141,16 +226,17 @@ async fn main() -> anyhow::Result<()> {
     let lan = if opts.lan {
         let port = opts.lan_port.unwrap_or(DEFAULT_LAN_PORT);
         let addr = SocketAddr::from(([0, 0, 0, 0], port));
-        let l = tokio::net::TcpListener::bind(addr)
-            .await
-            .with_context(|| format!("bind {addr}"))?;
+        let l = tokio::net::TcpListener::bind(addr).await.with_context(|| {
+            format!("Port {port} (Wi-Fi listener) is already in use; try --lan-port")
+        })?;
         tracing::warn!("browser listener on http://{addr}: panel and /ws only, no /api");
-        Some((l, server::lan_router(state, opts.panel)))
+        Some((l, server::lan_router(state.clone(), opts.panel.clone())))
     } else {
         None
     };
 
-    let usb_cfg = rustydeck_agent::usb::UsbConfig::new(opts.dir.clone());
+    let mut usb_cfg = rustydeck_agent::usb::UsbConfig::new(opts.dir.clone());
+    usb_cfg.assets = Some(assets);
     let _usb = match rustydeck_agent::usb::spawn(
         &supervisor,
         usb_state.hub.clone(),
@@ -169,7 +255,10 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
+    // Cancelled by Ctrl+C or by Quit in the tray.
     let shutdown = CancellationToken::new();
+    let _tray = start_tray(&opts, &supervisor, &state, &auth, has_editor, &shutdown);
+
     let local_srv = axum::serve(local, local_app).with_graceful_shutdown(stopped(shutdown.clone()));
     let lan_srv = async {
         match lan {
@@ -182,12 +271,65 @@ async fn main() -> anyhow::Result<()> {
         }
     };
     let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-        shutdown.cancel();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => shutdown.cancel(),
+            () = shutdown.cancelled() => {}
+        }
     };
     let (a, b, ()) = tokio::join!(local_srv, lan_srv, ctrl_c);
     supervisor.shutdown().await;
     a?;
     b?;
     Ok(())
+}
+
+/// Start the tray icon unless `--no-tray`. The returned handle keeps it alive.
+#[cfg(windows)]
+fn start_tray(
+    opts: &Options,
+    supervisor: &Supervisor,
+    state: &AppState,
+    auth: &Arc<LocalAuth>,
+    has_editor: bool,
+    shutdown: &CancellationToken,
+) -> Option<rustydeck_agent::supervisor::TaskHandle> {
+    if opts.no_tray {
+        tracing::info!("tray is off (--no-tray)");
+        return None;
+    }
+    let diag_state = state.clone();
+    let demo = opts.demo;
+    let cfg = tray::TrayConfig {
+        port: opts.port,
+        auth: auth.clone(),
+        has_editor,
+        diagnostics: Arc::new(move || {
+            let tasks = diag_state.supervisor.health();
+            let logs = diag_state.logs.lines();
+            tray::diagnostics_report(&tray::DiagnosticsInput {
+                version: env!("CARGO_PKG_VERSION"),
+                demo,
+                uptime_secs: diag_state.started.elapsed().as_secs(),
+                sessions: diag_state.hub.session_count(),
+                tasks: &tasks,
+                logs: &logs,
+                home: std::env::var("USERPROFILE").ok().as_deref(),
+            })
+        }),
+        quit: shutdown.clone(),
+    };
+    Some(tray::spawn(supervisor, cfg))
+}
+
+/// Other systems have no tray yet (BLUEPRINT 7.7): the agent runs headless there.
+#[cfg(not(windows))]
+fn start_tray(
+    _opts: &Options,
+    _supervisor: &Supervisor,
+    _state: &AppState,
+    _auth: &Arc<LocalAuth>,
+    _has_editor: bool,
+    _shutdown: &CancellationToken,
+) -> Option<rustydeck_agent::supervisor::TaskHandle> {
+    None
 }

@@ -12,4 +12,5 @@ pub mod server;
 pub mod source;
 pub mod sources;
 pub mod supervisor;
+pub mod tray;
 pub mod usb;

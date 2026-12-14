@@ -15,24 +15,36 @@ use crate::platform::Platform;
 use crate::source::Source;
 use crate::supervisor::{Supervisor, TaskHandle};
 
+/// First-run layout: the 12 x 6 landscape grid the panel reads (`web/apps/panel/src/store/layout.ts`), using only
+/// widgets that work without setup (BLUEPRINT 11.4). `at` is `{x, y, w, h}`, the form the editor writes.
 pub fn default_layout() -> serde_json::Value {
     json!({
-        "version": 1,
+        "schema": 1,
+        "grid": {"cols": 12, "rows": 6},
+        "idleReturnSec": 60,
         "pages": [{
             "id": "home",
             "title": "Home",
+            "home": true,
             "widgets": [
-                {"id": "clock", "type": "clock", "x": 0, "y": 0, "w": 2, "h": 1},
-                {"id": "cpu", "type": "metric", "topic": "sys.cpu", "label": "CPU", "x": 2, "y": 0, "w": 2, "h": 1},
-                {"id": "mem", "type": "metric", "topic": "sys.mem", "label": "Memory", "x": 4, "y": 0, "w": 2, "h": 1},
-                {"id": "net", "type": "net", "topic": "sys.net", "label": "Network", "x": 0, "y": 1, "w": 3, "h": 1},
-                {"id": "act", "type": "action-grid", "x": 3, "y": 1, "w": 3, "h": 1,
-                 "actions": [{"id": "media.playPause", "label": "Play/Pause"}, {"id": "media.next", "label": "Next"}]}
+                {"id": "clock", "type": "clock", "at": {"x": 0, "y": 0, "w": 4, "h": 2}},
+                {"id": "cpu", "type": "metric", "at": {"x": 4, "y": 0, "w": 4, "h": 3},
+                 "options": {"metric": "sys.cpu.usage", "style": "gauge", "warnAt": 70, "critAt": 90}},
+                {"id": "mem", "type": "metric", "at": {"x": 8, "y": 0, "w": 4, "h": 2},
+                 "options": {"metric": "sys.mem.usage", "style": "tile", "warnAt": 80}},
+                {"id": "player", "type": "now-playing", "at": {"x": 0, "y": 2, "w": 4, "h": 3}},
+                {"id": "net", "type": "metric", "at": {"x": 4, "y": 3, "w": 4, "h": 3},
+                 "options": {"metric": "sys.net.rxBps", "style": "chart", "label": "Download"}},
+                {"id": "vol", "type": "volume", "at": {"x": 8, "y": 2, "w": 4, "h": 2}},
+                {"id": "acts", "type": "action-grid", "at": {"x": 8, "y": 4, "w": 4, "h": 2},
+                 "options": {"label": "Media", "actions": [
+                    {"id": "media.prev", "label": "Previous"},
+                    {"id": "media.playPause", "label": "Play or pause"},
+                    {"id": "media.next", "label": "Next"}]}}
             ]
         }]
     })
 }
-
 /// Topics that exist in every mode and change only on user action.
 pub fn publish_core(hub: &Arc<Hub>, demo: bool, platform: &Platform) {
     hub.publish("layout", default_layout());
