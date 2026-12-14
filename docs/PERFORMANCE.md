@@ -13,8 +13,8 @@ here before a release. Unmeasured numbers stay "not measured".
 | Wire traffic, home page | 1 KB/s or less on average | 1.65 KB/s for 4 sys.* topics at 1 s (over; home-page subset not measured) | 2026-12-15 | 104f9b7+wip | Windows 11 dev PC, demo mode, --no-tray |
 | Panel core JS (gzip) | 120 KB or less, plus widget chunks | not measured | | | |
 | Panel CSS (gzip) | 20 KB or less | not measured | | | |
-| Panel cold start to first page (Android 7 mid-range phone) | 1.5 s or less | not measured | | | |
+| Panel cold start to first page (Android 7 mid-range phone) | 1.5 s or less | 349 ms median of 5 (`am start -W` TotalTime, 995/1180/346/340/349; first two runs include cache warm-up). Activity launch only, not first paint; panel with live data was visible about 7 s after launch by a polling check that has 2 s granularity and uiautomator overhead. Emulator, not a phone | 2026-12-15 | a9c6eab + working tree | API 24 x86 emulator, WebView 83, headless, WHPX (`tools/emu/smoke.ps1`) |
 | Panel idle frames (nothing changing) | 0 per second | not measured | | | |
-| APK size | 4 MB or less | not measured | | | |
+| APK size | 4 MB or less | release 371,389 B (0.35 MB, R8 + resource shrink, 36 panel asset files); debug 2,093,867 B | 2026-12-15 | a9c6eab + working tree | `gradlew assembleRelease` / `assembleDebug` |
 
 Agent numbers: `powershell tools/perf/agent-idle.ps1 -Exe <release exe> -Seconds 60 [-Client]`. Working set includes shared DLL pages; private bytes are the lower number. Wire traffic is over budget with all four sys.* topics at 1 s. Fix ideas: send only fields that changed (merge patches already skip identical values, so check that float jitter in sys.net/sys.cpu is rounded before diffing), and let the panel subscribe at 2 s for slow topics.

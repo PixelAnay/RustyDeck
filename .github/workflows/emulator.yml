@@ -1,0 +1,79 @@
+name: emulator
+# Boots an API 24 emulator with WebView 83 (the panel's floor) and checks that the panel renders live demo data.
+# See docs/spikes/m0.6-webview.md. Not yet run on GitHub.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', 'web/apps/panel/**', 'tools/emu/**', '.github/workflows/emulator.yml']
+  pull_request:
+    paths: ['android/**', 'web/apps/panel/**', 'tools/emu/**', '.github/workflows/emulator.yml']
+concurrency:
+  group: emulator-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.10.2' # TODO: use ./gradlew once the wrapper is trusted in CI (see android.yml)
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.29.0 # keep in step with web.yml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1 (stable)
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-directories: target-emu
+      - name: Build panel
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter panel build
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleDebug
+      - name: Build agent
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target-emu
+        run: cargo build -p rustydeck-agent
+      - name: Smoke test on API 24
+        # Pinned to v2.38.0 (annotated tag resolved through the GitHub API).
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 24
+          target: google_apis
+          arch: x86
+          profile: pixel
+          force-avd-creation: false
+          emulator-options: -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -writable-system
+          disable-animations: false
+          script: bash tools/emu/smoke.sh
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-screenshot
+          path: target-emu/smoke/
+          if-no-files-found: ignore
