@@ -451,6 +451,8 @@ mod tests {
         assert!(log[0].ends_with(r#"["a b", "--x"] None"#), "{log:?}");
     }
 
+    // Uses Windows paths: on other systems C:\... is not an absolute path.
+    #[cfg(windows)]
     #[tokio::test]
     async fn launch_refuses_what_the_config_may_not_name() {
         let fake = Arc::new(Fake::default());
@@ -484,6 +486,41 @@ mod tests {
             "launch",
             json!({"program": r"C:\definitely\missing\app.exe"}),
         );
+        assert_eq!(ex.run(&missing).await.unwrap_err().code(), "not_available");
+        assert!(
+            fake.log.lock().unwrap().is_empty(),
+            "nothing may have launched"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn launch_refuses_what_the_config_may_not_name_unix() {
+        let fake = Arc::new(Fake::default());
+        let ex = executor(&fake);
+        let bad = [
+            json!({}),
+            json!({"program": ""}),
+            json!({"program": "tool"}),
+            json!({"program": "../tool"}),
+            json!({"program": "//server/share/tool"}),
+            json!({"program": "/x/run.sh", "args": "one string"}),
+            json!({"program": "/x/run.bat"}),
+            json!({"program": "/x/run.ps1"}),
+            json!({"program": "/bin/true", "args": [1]}),
+            json!({"program": "/bin/true", "cwd": "relative"}),
+        ];
+        for options in bad {
+            let e = ex.run(&spec("launch", options.clone())).await.unwrap_err();
+            assert!(
+                matches!(
+                    e,
+                    ActionError::InvalidArgs(_) | ActionError::NotAvailable(_)
+                ),
+                "{options} -> {e:?}"
+            );
+        }
+        let missing = spec("launch", json!({"program": "/definitely/missing/app"}));
         assert_eq!(ex.run(&missing).await.unwrap_err().code(), "not_available");
         assert!(
             fake.log.lock().unwrap().is_empty(),
