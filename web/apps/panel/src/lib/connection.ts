@@ -1,11 +1,12 @@
 // WebSocket connection with backoff. The Android shell will replace this transport later.
+import { NativeSocket } from './native';
 import { TopicStore, type ServerMsg } from './store';
 
 export type Status = 'connecting' | 'online' | 'offline';
 
 export class Connection {
   status: Status = 'connecting';
-  private ws: WebSocket | null = null;
+  private ws: WebSocket | NativeSocket | null = null;
   private delay = 500;
   private timer = 0;
   private watchdog = 0;
@@ -35,7 +36,7 @@ export class Connection {
   }
 
   private send(msg: object): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+    if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(msg));
   }
 
   private setStatus(s: Status): void {
@@ -55,7 +56,8 @@ export class Connection {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const params = new URLSearchParams(location.search);
     const url = params.get('agent') ?? `${proto}://${location.host}/ws`;
-    const ws = new WebSocket(url);
+    const native = window.RustyDeckNative;
+    const ws = native ? new NativeSocket(native) : new WebSocket(url);
     this.ws = ws;
     ws.onopen = () => {
       this.delay = 500;
@@ -65,7 +67,7 @@ export class Connection {
       this.setStatus('online');
       this.arm();
     };
-    ws.onmessage = (ev) => {
+    ws.onmessage = (ev: { data: unknown }) => {
       this.arm();
       let msg: ServerMsg;
       try {
@@ -90,4 +92,6 @@ export class Connection {
     this.ws?.close();
   }
 }
+
+
 
