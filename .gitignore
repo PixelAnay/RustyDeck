@@ -1,0 +1,9 @@
+target/
+node_modules/
+phonebox-main/
+.env
+dist/
+.gradle/
+build/
+local.properties
+*.apk

@@ -1,0 +1,198 @@
+﻿# AGENTS.md
+
+Read this file first. It is the handover document for every agent (human or AI) that works on RustyDeck.
+It tells you what the project is, where everything lives, how to work, and what state the work is in.
+
+---
+
+## 1. What RustyDeck is
+
+RustyDeck turns an old Android phone (or any browser) into a desk panel for a computer: live PC stats, media,
+touch controls, AI coding session status, notifications and automation. It is a ground-up rewrite of
+[PhoneBox](phonebox-main/README.md) with the goals:
+
+- Lighter and faster than the original on both the PC and the phone.
+- Easier to set up and use (onboarding, sane defaults, one clear editor).
+- Open to customization without limits (themes, layouts, widgets and data providers as plain files and plugins).
+
+The project name **RustyDeck** is a working name. Do not create logos or icons for it without asking the owner.
+
+## 2. Documents and their roles
+
+| File | Role | When to read |
+|---|---|---|
+| `AGENTS.md` (this file) | Rules for working, current status, handover log | Always, first |
+| `BLUEPRINT.md` | The full technical plan: architecture, modules, protocol, security, feature parity, TODO list | Before any implementation work |
+| `DESIGN.md` | Visual and interaction direction: tokens, type, layout, components, motion, states | Before any UI work |
+| `.research/features.md` | Exhaustive inventory of the original PhoneBox features (163 widgets, 34 templates) | When implementing a feature, to match behavior |
+| `.research/architecture.md` | How the original works internally, with file paths into `phonebox-main/` | When you need to see how the original solved something |
+| `.research/lessons.md` | Known problems, recurring bug categories and ranked recommendations from the original | Before designing a subsystem |
+| `phonebox-main/` | Read-only copy of the original repo (MIT). Reference only | When the research notes are not enough |
+
+Rules for these documents:
+- `BLUEPRINT.md` is the source of truth for technical decisions. If you change a decision, update the blueprint in the
+  same change and add a line to the decision log (`BLUEPRINT.md` section 21).
+- `DESIGN.md` is the source of truth for visual decisions. Same rule.
+- Never edit anything inside `phonebox-main/`. Never copy large blocks of its code. Its license is MIT, so small,
+  attributed adaptations are allowed, but the rewrite should be our own design.
+
+## 3. Working with the owner (teaching mode)
+
+The owner is learning Rust, Svelte and Android development through this project and wants to go slowly.
+
+- **Explain before you build.** Before writing a new kind of code (a new crate, a new pattern, a new tool), explain in
+  plain words what it is, why we need it and what the alternatives were. Keep explanations short and concrete.
+- **Small steps.** One TODO item (or a small part of one) per step. Show the result, explain it, then ask before moving on.
+- **Name the mechanism.** When something works because of a specific rule (ownership, async, a WebSocket upgrade),
+  say so in one sentence.
+- **Ask before consequential decisions**: anything that changes the stack, adds a large dependency, changes the
+  protocol, touches security, or is hard to undo.
+- **Short answers** unless the owner asks for depth. No filler.
+- Keep the owner able to run everything locally on Windows (their machine). Linux and macOS support come through CI.
+
+## 4. Tech stack (summary; details in BLUEPRINT.md)
+
+| Part | Tech |
+|---|---|
+| Desktop agent | Rust (stable), tokio, axum, rustls, sysinfo, per-OS crates (`windows`, `zbus`, `objc2`) |
+| Tray | `tray-icon` + `muda` (Windows, macOS). Linux: no tray by default, browser only |
+| Panel (phone UI) and editor | TypeScript (strict), Svelte 5, Vite, pnpm workspace |
+| Phone app | Kotlin, single Activity, Android WebView, OkHttp for the WebSocket, minSdk 21 |
+| Wire protocol | WebSocket, JSON messages with topic subscriptions and JSON merge patches |
+| Config | TOML files in the user config dir, secrets in the OS keyring |
+
+## 5. Repository layout
+
+Target layout (created during milestone M0; see BLUEPRINT.md section 6 for the full tree):
+
+```
+C:\Code\PhoneBox\
+  AGENTS.md  BLUEPRINT.md  DESIGN.md  README.md  LICENSE
+  Cargo.toml               Rust workspace
+  crates/                  Rust crates (agent and libraries)
+  web/                     pnpm workspace: sdk, ui, widgets, panel app, editor app
+  android/                 Kotlin phone app
+  plugins/                 first-party plugins
+  tools/                   dev scripts, demo data, checks
+  docs/                    user and developer docs, ADRs
+  .research/               research notes about the original (read-only input)
+  phonebox-main/           original repo (read-only reference, git-ignored)
+```
+
+## 6. Commands
+
+These become valid as the milestones land. Keep this table current when you add or change a command.
+
+| Task | Command | Where |
+|---|---|---|
+| Build the agent | `cargo build -p rustydeck-agent` | repo root |
+| Run the agent with fake data | `cargo run -p rustydeck-agent -- --demo` | repo root |
+| Rust tests | `cargo test --workspace` | repo root |
+| Rust lint | `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check` | repo root |
+| Install web deps | `pnpm install` | `web/` |
+| Panel dev server | `pnpm --filter panel dev` | `web/` |
+| Editor dev server | `pnpm --filter editor dev` | `web/` |
+| Web tests | `pnpm test` (Vitest) and `pnpm e2e` (Playwright) | `web/` |
+| Web checks | `pnpm check` (svelte-check, eslint, syntax-level gate) | `web/` |
+| Android debug build | `./gradlew assembleDebug` | `android/` |
+| Android tests | `./gradlew testDebugUnitTest lintDebug` | `android/` |
+
+Status: none of these exist yet. Milestone M0 creates them.
+
+## 7. Engineering rules
+
+### General
+- Follow the blueprint. If the blueprint is silent, follow the idiomatic practice of the stack and record the choice.
+- No unrequested features or refactors. Parity work follows the tiers in BLUEPRINT.md section 19.
+- Keep changes small and reviewable. One TODO item per change where possible.
+- Every new outbound network connection must be listed in `PRIVACY.md` in the same change, and must be opt-in if it
+  sends user data.
+- No telemetry, analytics or accounts. Ever.
+
+### Rust
+- Library crates use `thiserror` for errors; only the binary uses `anyhow`. No `unwrap()` or `expect()` outside tests
+  and startup code that cannot recover.
+- No empty error handling. Log with `tracing` at the right level and keep the last good value.
+- All long-running work is a supervised task (see BLUEPRINT.md section 7.3). No fire-and-forget `tokio::spawn`
+  without a handle owned by the supervisor.
+- Subprocesses only through the shared runner (timeout, UTF-8 decoding, output cap, no shell). Never build a shell
+  command string from user input.
+- HTTP only through the shared client (rustls, timeouts, Retry-After, size caps).
+- Per-OS code lives in `cfg`-gated modules behind a trait. Never sprinkle `cfg` checks through shared logic.
+- A sensor or data source runs only while at least one panel shows a widget that needs it (demand-driven).
+- Unknown values are `None`, never `0`.
+
+### Web (panel and editor)
+- TypeScript strict mode. No `any` without a comment explaining why.
+- Panel output must run on Chromium 80 WebViews. The `pnpm check` syntax gate enforces it. Do not raise the target
+  without updating the blueprint.
+- Widgets get data only through the SDK context (`ctx`). No widget imports app internals.
+- No infinite CSS or JS animations in the panel. Nothing redraws when nothing changed.
+- Use `textContent` or Svelte text bindings for any data from outside. Never `{@html}` with untrusted data.
+- All UI strings go through the i18n function. English is the source language.
+
+### Android
+- The WebView never talks to the network for agent data. Native code owns the connection and the TLS pin.
+- Every `@JavascriptInterface` method must exist in the bridge definition (`web/packages/sdk/src/bridge.ts`); the
+  check script enforces it.
+- Guard every API above 21 with `Build.VERSION.SDK_INT`. Lint `NewApi` is fatal.
+
+### UI work
+- Read `DESIGN.md` for direction, then apply the **antislop** rules (mode: **during**, chosen by the owner).
+- Run the antislop Delivery Gate before declaring UI work done, and report it with evidence.
+- No em dash characters in any UI text. Plain, specific wording.
+
+### Security
+- Each listener (local, USB, Wi-Fi, browser) has its own router and its own auth layer. Adding a route to a
+  non-local listener is a security decision: note it in the change description.
+- The phone sends action IDs, never commands, paths or URLs.
+- Secrets never go to the phone and never appear in logs.
+
+## 8. Definition of done (per TODO item)
+
+1. The code builds and the relevant tests pass (`cargo test`, `pnpm test`, Gradle tests as applicable).
+2. Lints pass (clippy, fmt, svelte-check, eslint, Android lint).
+3. New behavior has a test that asserts it (unit, snapshot or e2e).
+4. Docs touched by the change are updated (blueprint, design, PRIVACY.md, command table above).
+5. For UI: antislop Delivery Gate passed and reported.
+6. The TODO checkbox in `BLUEPRINT.md` section 20 is ticked and the handover log below has an entry.
+7. The owner has seen the result and understands what changed.
+
+## 9. How to pick up work
+
+1. Read this file, then the current milestone in `BLUEPRINT.md` section 20.
+2. Read the latest entries in the handover log below.
+3. Pick the first unchecked item of the current milestone, unless the owner says otherwise.
+4. Before you stop (or if you must stop suddenly), write a handover log entry: what you did, what is half done,
+   what the next step is, and anything surprising.
+
+## 10. Current status
+
+- **Phase:** M0 in progress (toolchain verified).
+- **Current milestone:** M0 (Foundations).
+- **Next step:** M0.2, `git init`, `.gitignore`, MIT `LICENSE`, first commit.
+- **Decided:** MIT license; Android package id `com.projectfuel.rustydeck`; macOS deferred (Windows first, then
+  Linux). See BLUEPRINT.md D-017 to D-019.
+- **Open questions for the owner:** none yet. Record them here when they appear.
+
+## 11. Handover log
+
+Newest first. One entry per working session. Keep entries short.
+
+### Session 2: M0.1 toolchain
+- Checked tools. Already present: rustup/rustc/cargo 1.99.1 (host x86_64-pc-windows-msvc), Visual Studio Community 2026
+  with MSVC 14.51 and x64 linker, Git 2.50.1, Node v22.23.4, VS Code 1.149.1.
+- Installed with owner OK: VS Code extensions rust-lang.rust-analyzer and svelte.svelte-vscode.
+- pnpm 12.29.0 already resolves from %APPDATA%\npm. `corepack enable` fails without admin rights (writes to
+  Program Files); not needed.
+- M0.1 done and ticked. Nothing scaffolded yet, no git repo yet.
+- Next: M0.2. Plan to use parallel subagents later (Rust workspace M0.3/M0.4 and web workspace M0.5 touch separate folders).
+### Session 1: planning
+- Studied the original repo through three research passes (`.research/features.md`, `architecture.md`, `lessons.md`).
+- Chose the stack: Rust agent, Svelte/TypeScript panel and editor, Kotlin WebView shell, WebSocket protocol.
+- Owner choices: antislop mode "during", name RustyDeck, calm instrument-panel feel, dark default on the phone,
+  editor follows the system theme.
+- Wrote `AGENTS.md`, `DESIGN.md`, `BLUEPRINT.md`.
+- Owner then decided: MIT license, package id `com.projectfuel.rustydeck`, macOS later.
+- Nothing installed or scaffolded yet. No git repo yet.
+- Next: M0.1 toolchain setup with the owner.
