@@ -48,6 +48,19 @@ struct Options {
     dir: PathBuf,
 }
 
+/// Where a built web app lives: next to the agent (<exe dir>/<name>, the release layout) when it is there,
+/// otherwise the in-repo build output (web/apps/<name>/dist, development).
+fn default_web_dir(name: &str) -> PathBuf {
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join(name)))
+    {
+        if dir.join("index.html").is_file() {
+            return dir;
+        }
+    }
+    PathBuf::from(format!("web/apps/{name}/dist"))
+}
 /// The built editor sits next to the built panel: `web/apps/panel/dist` and `web/apps/editor/dist`.
 fn default_editor_dir(panel: &Path) -> PathBuf {
     let app = if panel.file_name().is_some_and(|n| n == "dist") {
@@ -70,7 +83,7 @@ fn parse_args() -> anyhow::Result<Option<Options>> {
         lan: false,
         port: DEFAULT_PORT,
         lan_port: None,
-        panel: PathBuf::from("web/apps/panel/dist"),
+        panel: default_web_dir("panel"),
         editor: None,
         apk: None,
         no_tray: false,

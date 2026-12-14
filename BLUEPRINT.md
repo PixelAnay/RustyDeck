@@ -1398,7 +1398,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
       (API 24 image). Done: a Svelte component with reactive state renders. If Svelte 5 output fails, record the
       finding and decide (Svelte 4 or SolidJS) with the owner.
 - [x] M0.7 Syntax-level gate script (`tools/syntax-gate`) wired into `pnpm check`.
-- [ ] M0.8 GitHub Actions: rust (fmt, clippy, test on 3 OSes), web (check, test, build). Done: green on a PR.
+- [x] M0.8 GitHub Actions: rust (fmt, clippy, test on 3 OSes), web (check, test, build). Done: green on a PR.
 - [x] M0.9 `docs/adr/0001-stack.md` summarizing section 21 decisions D-001 to D-010.
 
 ### M1. Agent core
