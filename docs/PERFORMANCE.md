@@ -18,3 +18,8 @@ here before a release. Unmeasured numbers stay "not measured".
 | APK size | 4 MB or less | release 371,389 B (0.35 MB, R8 + resource shrink, 36 panel asset files); debug 2,093,867 B | 2026-12-15 | a9c6eab + working tree | `gradlew assembleRelease` / `assembleDebug` |
 
 Agent numbers: `powershell tools/perf/agent-idle.ps1 -Exe <release exe> -Seconds 60 [-Client]`. Working set includes shared DLL pages; private bytes are the lower number. Wire traffic is over budget with all four sys.* topics at 1 s. Fix ideas: send only fields that changed (merge patches already skip identical values, so check that float jitter in sys.net/sys.cpu is rounded before diffing), and let the panel subscribe at 2 s for slow topics.
+
+## Still to measure before 1.0
+
+Panel core JS and CSS gzip sizes (run the panel build and gzip the output), panel idle frames (browser trace, GPU off), a 5 minute agent CPU run, the home-page wire traffic subset, and a run on a real phone. Linux and macOS agents are not built, so their rows do not exist yet.
+

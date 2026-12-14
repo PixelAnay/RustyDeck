@@ -102,3 +102,8 @@ These add routes and code paths. The rules that apply to all of them:
 - Widget plugins run in a sandboxed iframe with a restrictive CSP and talk to the panel through a message API only.
 - Integration secrets stay in the agent. Replies and topics to the phone never contain them.
 - Text from feeds, calendars, web services and plugins is shown as text, never as markup.
+
+## Phone care
+
+Phone care (M8). Kiosk and screen-pinning features act only on the phone app itself. They add no agent route. If one ever needs a new route, it gets a row in the route table in the same change.
+

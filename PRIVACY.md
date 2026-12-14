@@ -1,4 +1,4 @@
-﻿# Privacy
+# Privacy
 
 RustyDeck has no telemetry, no analytics, no crash upload and no accounts. It never sends your data to the project or
 to anyone else without you turning a feature on or adding a source yourself.
@@ -60,3 +60,8 @@ While the Wi-Fi listener is on, the agent announces itself with mDNS (service `_
 | A staged update | `%APPDATA%\RustyDeck\update` | Installed or deleted at the next start |
 
 Logs hold no secrets, pairing codes or tokens.
+
+## Phone care
+
+Phone care features (idle dim, night schedule, burn-in shift, battery reminders) are built (M8, not yet verified on a phone). They read the phone's own light sensor and battery level on the phone, keep the result there, and add no outbound connection. Battery or sensor values are not sent to the PC unless a widget you add shows them.
+

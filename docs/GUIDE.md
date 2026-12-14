@@ -133,6 +133,12 @@ A plugin is a folder or zip with a manifest. Installing one shows a review scree
 files it reads, programs it runs) in plain language. Nothing runs until you approve, and a change to the plugin needs a
 new approval. Widget plugins are sandboxed in the panel. Writing plugins: [PLUGINS.md](PLUGINS.md).
 
+## Phone care (built, not yet verified on a phone)
+
+Milestone M8 covers keeping an old phone healthy as a desk panel: dimming when idle, a night schedule, a burn-in
+shift, standby when the cable or agent is gone, kiosk mode and battery care reminders. The editor screen for these settings is still to come. Every setting is stored on the phone or in your agent config, uses
+only the phone's own sensors and battery level, and sends nothing off your devices.
+
 ## Demo without installing
 
 The panel has a built-in demo mode: open the panel with `?demo` added to its address (for example
