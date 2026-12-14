@@ -40,6 +40,8 @@ class MainActivity : Activity(), BridgeHost {
     private lateinit var tokens: TokenStore
     private var discovery: Discovery? = null
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "rd-pair").apply { isDaemon = true } }
+    private var pendingLink: PairLink? = null
+    private var pageIsReady = false
     private var night = false
     private var brightness = -1
     private var volumePaging = false
@@ -102,6 +104,7 @@ class MainActivity : Activity(), BridgeHost {
 
             // A crashed renderer leaves the WebView unusable: remember it and rebuild the activity.
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                pageIsReady = false
                 guard.recordCrash()
                 relay?.pageGone()
                 webView = null
@@ -118,6 +121,36 @@ class MainActivity : Activity(), BridgeHost {
         webView = view
         setContentView(view)
         view.loadUrl("$ORIGIN/panel/index.html")
+        takeDeepLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeDeepLink(intent)
+        if (pageIsReady) ui { offerPending() }
+    }
+
+    /** Remembers a `rustydeck://pair` link from a VIEW intent and strips it so a recreate does not replay it. */
+    private fun takeDeepLink(i: Intent?) {
+        if (i == null || (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        val link = DeepLink.fromView(i.action, i.dataString)
+        if (i.data != null) { i.data = null; i.action = null }
+        if (link != null) pendingLink = link
+    }
+
+    /** A link from outside the app is confirmed by the user first: a web page can open one without them knowing. */
+    private fun offerPending() {
+        val link = pendingLink ?: return
+        pendingLink = null
+        if (isFinishing) return
+        val msg = "Pair with " + DeepLink.display(link.name) + " (" + DeepLink.display(link.hosts.joinToString(", "), 120) + ")?\nOnly continue if you started this on your own PC."
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Pair with this PC")
+            .setMessage(msg)
+            .setPositiveButton("Pair") { _, _ -> pair(link) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun panelHandler() = WebViewAssetLoader.PathHandler { path ->
@@ -129,7 +162,9 @@ class MainActivity : Activity(), BridgeHost {
 
     // BridgeHost: connection.
     override fun connectAgent() {
-        val intentUrl = intent?.getStringExtra("agent")
+        // Debug builds only: any app can send this extra, and the route it names is not pinned.
+        val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val intentUrl = DeepLink.overrideAllowed(debuggable, intent?.getStringExtra("agent"))
         val active = pairing.active()
         val token = active?.let { tokens.get(it.id) }
         connection?.connect(Routes.candidates(intentUrl, pins.usbPin(), active, pins.deviceKey(), token))
@@ -205,13 +240,16 @@ class MainActivity : Activity(), BridgeHost {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_QR || resultCode != RESULT_OK) return
-        val link = PairLink.parse(data?.getStringExtra("SCAN_RESULT"))?.takeIf { it.code.isNotEmpty() }
+        val link = DeepLink.fromScan(data?.getStringExtra("SCAN_RESULT"))
         if (link == null) runJs("window.rustydeck&&window.rustydeck.onPair&&window.rustydeck.onPair('failed','BAD_LINK')") else pair(link)
     }
 
     override fun send(json: String) { connection?.send(json) }
     override fun closeAgent() { connection?.close() }
-    override fun pageReady() { relay?.pageReady() }
+    override fun pageReady() {
+        relay?.pageReady()
+        ui { pageIsReady = true; offerPending() }
+    }
     override fun ui(block: () -> Unit) = runOnUiThread(block)
 
     // BridgeHost: device.

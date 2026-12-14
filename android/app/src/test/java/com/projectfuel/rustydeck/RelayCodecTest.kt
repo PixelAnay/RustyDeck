@@ -21,6 +21,14 @@ class RelayCodecTest {
         assertNull(RelayCodec.toScript(""))
     }
 
+    @Test fun byeFrameIsRelayedUnchanged() {
+        val bye = "{\"t\":\"bye\",\"reason\":\"revoked\"}"
+        val event = RelayCodec.message(bye)
+        assertEquals("m$bye", event)
+        // Port path carries the event as is; the script path embeds the frame as a JS string that parses back to the frame.
+        assertEquals("window.__rdMessage&&window.__rdMessage(\"{\\\"t\\\":\\\"bye\\\",\\\"reason\\\":\\\"revoked\\\"}\")", RelayCodec.toScript(event))
+    }
+
     @Test fun quoteEscapesDangerousCharacters() {
         assertEquals("\"a\\nb\\\\c\\u003c/script>\"", RelayCodec.jsQuote("a\nb\\c</script>"))
         assertEquals("\"\\u2028\\u2029\\u0001\"", RelayCodec.jsQuote("\u2028\u2029\u0001"))
