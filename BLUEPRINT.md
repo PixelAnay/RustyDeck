@@ -1418,7 +1418,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M1.10 Local session token and editor auth (section 10.3). Tests: no cookie gives 401; wrong Origin gives 403;
       wrong Host gives 403.
 - [x] M1.11 Logging with rolling files and `Secret<T>`. Diagnostics endpoint (basic).
-- [ ] M1.12 Measure agent idle memory and CPU on Windows; record in `docs/PERFORMANCE.md`.
+- [x] M1.12 Measure agent idle memory and CPU on Windows; record in `docs/PERFORMANCE.md`.
 
 ### M2. Panel core
 - [x] M2.1 (learn) `packages/ui` tokens and themes (Graphite, Paper, Black) from DESIGN.md; contrast check script.
@@ -1459,7 +1459,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [ ] M4.7 Instant apply, undo/redo, version history and restore.
 - [ ] M4.8 Pages list: add from template, rename, reorder, hide, delete with undo.
 - [ ] M4.9 Onboarding flow (section 14.3) with live USB checklist and app install over adb.
-- [ ] M4.10 Tray icon on Windows with menu (section 7.8); startup error dialog.
+- [x] M4.10 Tray icon on Windows with menu (section 7.8); startup error dialog.
 - [ ] M4.11 P0 templates.
 - [ ] M4.12 Playwright tests for onboarding, add widget, undo, keyboard canvas. antislop Delivery Gate.
 - [ ] M4.13 **MVP release (0.1.0)**: Windows agent + APK, USB only, P0 widgets. Owner tests on real hardware.

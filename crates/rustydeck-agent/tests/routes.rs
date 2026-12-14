@@ -102,3 +102,48 @@ async fn lan_listener_has_no_api_even_with_a_valid_token() {
         assert_eq!(s, StatusCode::NOT_FOUND, "{path}");
     }
 }
+
+#[tokio::test]
+async fn editor_is_local_only_when_built() {
+    let dir = tempfile::tempdir().expect("dir");
+    std::fs::write(dir.path().join("index.html"), "<html></html>").expect("index");
+    let editor = tempfile::tempdir().expect("editor");
+    std::fs::write(editor.path().join("index.html"), "editor").expect("index");
+    let hub = Arc::new(Hub::new());
+    let actions = Arc::new(Actions::new(Arc::new(StubExecutor)));
+    let cfg_dir = tempfile::tempdir().expect("cfg");
+    let cfg = ConfigApi::open(cfg_dir.path(), hub.clone(), actions.clone()).expect("config");
+    let state = AppState::new(
+        hub,
+        Supervisor::new(),
+        Arc::new(LocalAuth::with_token(TOKEN.into())),
+        LogRing::default(),
+    )
+    .with_config(cfg)
+    .with_actions(actions);
+    let local = server::local_router_with_editor(
+        state.clone(),
+        dir.path().to_path_buf(),
+        Some(editor.path().to_path_buf()),
+        PORT,
+    );
+    let lan = server::lan_router(state, dir.path().to_path_buf());
+    let local_host = format!("127.0.0.1:{PORT}");
+    let lan_host = format!("192.168.1.5:{LAN_PORT}");
+    assert!(exposed(
+        status(&local, "GET", "/editor/", &local_host).await
+    ));
+    assert_eq!(
+        status(&local, "GET", "/", &local_host).await,
+        StatusCode::TEMPORARY_REDIRECT
+    );
+    for path in [
+        "/editor/",
+        "/editor/index.html",
+        "/api/session",
+        "/api/config/settings",
+    ] {
+        let s = status(&lan, "GET", path, &lan_host).await;
+        assert_eq!(s, StatusCode::NOT_FOUND, "lan {path}");
+    }
+}
