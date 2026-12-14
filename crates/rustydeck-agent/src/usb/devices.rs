@@ -17,7 +17,7 @@ use crate::hub::Hub;
 /// Hub topic with the list of USB devices.
 pub const TOPIC: &str = "devices.usb";
 /// Devices that are ready but not linked (app missing, key not readable) are retried this often.
-const RETRY_EVERY: Duration = Duration::from_secs(15);
+pub const RECHECK_EVERY: Duration = Duration::from_secs(15);
 
 #[derive(Debug, thiserror::Error)]
 pub enum DevicesError {
@@ -40,6 +40,8 @@ pub struct DeviceContext {
     pub device_port: u16,
     /// Port of the USB listener on this computer.
     pub usb_port: u16,
+    /// How often unlinked phones are retried and linked phones are re-verified.
+    pub recheck_every: Duration,
 }
 
 struct Entry {
@@ -171,6 +173,43 @@ impl Table {
         }
     }
 
+    /// Re-check the reverse rule of linked phones. A rule can vanish while the phone stays connected (an adb
+    /// server restart, db reverse --remove). The reconcile is idempotent: it changes nothing when the rule exists.
+    async fn verify_linked(&mut self, ctx: &DeviceContext) {
+        let linked: Vec<Device> = self
+            .entries
+            .values()
+            .filter(|e| e.device.state.is_ready() && e.linked)
+            .map(|e| e.device.clone())
+            .collect();
+        for device in linked {
+            let sdk = ctx.adb.sdk_level(&device.serial).await.unwrap_or(None);
+            let quirks = ctx.quirks.lookup(device.model.as_deref(), sdk);
+            let outcome = ctx
+                .adb
+                .reverse_reconcile(
+                    &device.serial,
+                    &format!("tcp:{}", ctx.device_port),
+                    &format!("tcp:{}", ctx.usb_port),
+                    quirks,
+                )
+                .await;
+            match outcome {
+                Ok(o) if o.added || !o.removed.is_empty() => {
+                    tracing::info!(model = ?device.model, "USB reverse rule restored");
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::info!("USB phone lost its reverse rule: {e}");
+                    ctx.keys.revoke(&device.serial);
+                    if let Some(entry) = self.entries.get_mut(&device.serial) {
+                        entry.linked = false;
+                        entry.problem = Some("adb_error");
+                    }
+                }
+            }
+        }
+    }
     async fn retry_unlinked(&mut self, ctx: &DeviceContext) -> bool {
         let todo: Vec<String> = self
             .entries
@@ -204,12 +243,13 @@ pub async fn run(ctx: DeviceContext, cancel: CancellationToken) -> Result<(), De
     let mut table = Table {
         entries: BTreeMap::new(),
     };
-    let mut retry = tokio::time::interval(RETRY_EVERY);
+    let mut retry = tokio::time::interval(ctx.recheck_every);
     retry.tick().await;
     let result = loop {
         tokio::select! {
             () = cancel.cancelled() => break Ok(()),
             _ = retry.tick() => {
+                table.verify_linked(&ctx).await;
                 if table.retry_unlinked(&ctx).await { table.publish(&ctx.hub); }
             }
             msg = rx.recv() => match msg {

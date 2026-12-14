@@ -179,6 +179,20 @@ Status: none of these exist yet. Milestone M0 creates them.
 
 Newest first. One entry per working session. Keep entries short.
 
+### Session 3 (continued): first real-phone run, GitHub, spikes
+- Repo is public at github.com/PixelAnay/RustyDeck. `.research/` and `phonebox-main/` are git-ignored and were
+  purged from history before the first push (backup bundle outside the repo).
+- M0.6 done: panel needs WebView 80+ (see docs/spikes/m0.6-webview.md); stock API 24 WebView 53 fails on `?.`.
+- M3.9 smoke script passes locally on an API 24 emulator (tools/emu/smoke.ps1); the CI workflow never ran.
+- M3.10 mostly done on a moto g54 (Android 15, WebView 158): agent in real mode linked the phone over USB, one
+  session, real media/volume/CPU on screen, a media.playPause tap reached the PC. Cold start 936 ms.
+  Fixed: a deleted `adb reverse` rule was never restored while linked (now re-verified each 15 s, tested).
+  STILL TO DO for M3.10: physical unplug/replug test, 8 h soak is M8.6.
+- Known defects: panel grid fills about two thirds of the portrait width and the Volume widget is clipped; agent
+  working set reached 34.7 MB in real mode with a session (budget 35 MB); wire traffic 1.65 KB/s on four sys.*
+  topics (budget 1 KB/s for the home page, not measured).
+- Windows: set `JAVA_HOME` and `ANDROID_HOME` before `gradlew`; pin adb commands with `-s <serial>` when
+  more than one device or emulator is attached.
 ### Session 3: takeover, parallel build of M0 to M3 (agent side)
 - Owner switched the project to autonomous mode (section 3) and took over from an earlier session whose commits
   (Rust workspace, panel, Android scaffold) were not in the log.

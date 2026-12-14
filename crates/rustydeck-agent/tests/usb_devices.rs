@@ -34,6 +34,7 @@ async fn rig(list: &str) -> Rig {
         fingerprint: FP.into(),
         device_port: 47600,
         usb_port: 51234,
+        recheck_every: Duration::from_millis(100),
     };
     let cancel = CancellationToken::new();
     let c = cancel.clone();
@@ -127,5 +128,21 @@ async fn reverse_list_is_consulted_without_quirk() {
     let r = rig("PH4\tdevice usb:1 transport_id:4\n").await;
     eventually(|| r.keys.verify(KEY)).await;
     assert!(r.adb.log().iter().any(|l| l == "reverse:list-forward"));
+    r.cancel.cancel();
+}
+
+#[tokio::test]
+async fn deleted_reverse_rule_is_restored_while_the_phone_stays_connected() {
+    let r = rig("PH5\tdevice usb:1 product:p model:Moto transport_id:5\n").await;
+    eventually(|| r.keys.verify(KEY)).await;
+    eventually(|| r.adb.rules("PH5").len() == 1).await;
+
+    r.adb.clear_rules("PH5");
+    eventually(|| r.adb.rules("PH5").len() == 1).await;
+    assert_eq!(
+        r.adb.rules("PH5"),
+        vec![("tcp:47600".to_string(), "tcp:51234".to_string())]
+    );
+    assert!(r.keys.verify(KEY), "the key stays trusted");
     r.cancel.cancel();
 }

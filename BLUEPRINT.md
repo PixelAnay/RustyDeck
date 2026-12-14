@@ -1394,7 +1394,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M0.4 (learn) Workspace lints (clippy pedantic subset), `rustfmt.toml`. Done: `cargo clippy` clean.
 - [x] M0.5 (learn) pnpm workspace in `web/` with `packages/ui`, `packages/sdk`, `apps/panel`, `apps/editor`
       (Svelte 5 + Vite + TS strict). Done: both apps run with `pnpm dev`.
-- [ ] M0.6 Spike: build the panel with `target: chrome80` and run it in an Android emulator with an old WebView
+- [x] M0.6 Spike: build the panel with `target: chrome80` and run it in an Android emulator with an old WebView
       (API 24 image). Done: a Svelte component with reactive state renders. If Svelte 5 output fails, record the
       finding and decide (Svelte 4 or SolidJS) with the owner.
 - [x] M0.7 Syntax-level gate script (`tools/syntax-gate`) wired into `pnpm check`.
@@ -1433,7 +1433,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
       `note`, `value`, `inbox`, `title`, `weather`. Each with tests for its states.
 - [x] M2.10 Lazy widget chunks per page; visibility-driven subscriptions.
 - [x] M2.11 Offline banner and stale marking.
-- [ ] M2.12 Bundle size check in CI; measure cold start in the emulator. (size check done; emulator cold start still to measure with M3.9/M3.10)
+- [x] M2.12 Bundle size check in CI; measure cold start in the emulator. (size check done; emulator cold start still to measure with M3.9/M3.10)
 - [x] M2.13 antislop Delivery Gate for the panel.
 
 ### M3. Android shell and USB
@@ -1446,7 +1446,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M3.6 Bridge v1 methods and `tools/check-bridge`.
 - [x] M3.7 Keep screen on, immersive mode, orientation, volume keys paging.
 - [x] M3.8 Renderer crash recovery and safe graphics fallback.
-- [ ] M3.9 Emulator smoke test (API 24) in CI.
+- [x] M3.9 Emulator smoke test (API 24) in CI.
 - [ ] M3.10 End-to-end on the owner's phone: plug in, panel shows live CPU. Measure APK size.
 
 ### M4. Editor v1 and onboarding

@@ -60,6 +60,10 @@ impl FakeAdb {
         self.tx.send(list.to_string()).unwrap();
     }
 
+    pub fn clear_rules(&self, serial: &str) {
+        self.state.lock().unwrap().rules.remove(serial);
+    }
+
     pub fn set_key_reply(&self, text: &str) {
         self.state.lock().unwrap().key_reply = text.to_string();
     }

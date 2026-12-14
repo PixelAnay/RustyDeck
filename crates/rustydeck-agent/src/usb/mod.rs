@@ -157,6 +157,7 @@ pub async fn spawn(
         fingerprint: identity.fingerprint().to_owned(),
         device_port: cfg.device_port,
         usb_port: port,
+        recheck_every: devices::RECHECK_EVERY,
     };
     hub.publish(DEVICES_TOPIC, serde_json::json!([]));
     let policy = RestartPolicy {
