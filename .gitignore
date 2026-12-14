@@ -13,3 +13,7 @@ target-usb/
 target-core/
 target-plat/
 target-emu/
+
+# Local reference notes about the original project; never published
+.research/
+phonebox-main/
