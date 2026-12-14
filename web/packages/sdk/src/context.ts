@@ -1,0 +1,50 @@
+import type { Readable } from './store';
+import type { TopicState } from './topic';
+import type { PhoneBridge } from './bridge';
+
+export type Translate = (key: string, vars?: Record<string, unknown>) => string;
+export type TopicId = string;
+export type ActionId = string;
+
+export interface ActionResult {
+  ok: boolean;
+  error?: { code: string; message: string };
+}
+
+export interface Size {
+  /** Width and height in grid cells. */
+  w: number;
+  h: number;
+  /** Measured size of one grid cell in CSS pixels. */
+  cellPx: number;
+  orientation: 'landscape' | 'portrait';
+}
+
+export interface Formatters {
+  number(v: number | null | undefined, digits?: number): string;
+  percent(v: number | null | undefined): string;
+  bytes(v: number | null | undefined): string;
+  rate(bytesPerSecond: number | null | undefined): string;
+  temperature(celsius: number | null | undefined, unit?: 'C' | 'F'): string;
+  duration(seconds: number | null | undefined): string;
+  time(ms: number | null | undefined, opts?: { seconds?: boolean; hour12?: boolean }): string;
+  date(ms: number | null | undefined, opts?: { long?: boolean }): string;
+  relative(ms: number | null | undefined): string;
+}
+
+/** Everything a widget may touch (BLUEPRINT.md section 13.2). A widget imports nothing from the panel. */
+export interface WidgetContext<O = Record<string, unknown>> {
+  options: Readable<O>;
+  size: Readable<Size>;
+  /** `every` is the wanted update interval in ms. The first caller for a topic sets it. */
+  topic<T>(id: TopicId, every?: number): Readable<TopicState<T>>;
+  act(action: ActionId, args?: unknown): Promise<ActionResult>;
+  t: Translate;
+  fmt: Formatters;
+  /** Null in the browser panel and in the preview. */
+  bridge: PhoneBridge | null;
+  /** Opens the editor on a setup card. In the panel it shows a hint instead. */
+  openSetup(target: string): void;
+  /** Asks page dots (and the Smart Stack) to surface this widget. */
+  attention(on: boolean): void;
+}

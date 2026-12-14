@@ -1,0 +1,54 @@
+/* RustyDeck design tokens. Source of truth: DESIGN.md sections 3, 4, 5 and 11.
+   Colors live only in the theme blocks below. scripts/contrast.mjs reads this file and fails the
+   build when a text pairing drops under WCAG AA, so edit values here and run `pnpm --filter @rustydeck/ui contrast`. */
+
+:root {
+  /* Space: 2, 4, 8, 12, 16, 24, 32, 48 px */
+  --space-1: 2px; --space-2: 4px; --space-3: 8px; --space-4: 12px;
+  --space-5: 16px; --space-6: 24px; --space-7: 32px; --space-8: 48px;
+
+  /* Shape. Users can override --radius-widget (0 to 32 px). */
+  --radius-widget: 10px; --radius-control: 6px; --radius-chip: 4px; --radius-sheet: 12px;
+
+  /* Panel layout defaults. Users can override per profile. */
+  --gap: 8px; --pad: 12px; --edge: 8px;
+
+  /* Type */
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+  --fs-value: 1.5rem; --fs-title: 1rem; --fs-body: 0.9rem; --fs-label: 0.8rem; --fs-micro: 0.7rem;
+
+  /* Motion: one curve, short durations (DESIGN.md section 11) */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-press: 80ms; --dur-settle: 180ms; --dur-toast: 160ms;
+
+  color-scheme: dark;
+}
+
+/* Graphite: dark, the panel default. */
+:root,
+[data-theme='graphite'] {
+  --bg: #111214; --surface: #1a1b1e; --surface-raised: #232428; --border: #2e3034;
+  --text: #eceae6; --text-muted: #9c9a94;
+  --accent: #e0763a; --accent-contrast: #111214;
+  --ok: #5baf7a; --warn: #d8b24a; --crit: #e05a4f;
+  color-scheme: dark;
+}
+
+/* Paper: light, warm. */
+[data-theme='paper'] {
+  --bg: #f6f5f2; --surface: #ffffff; --surface-raised: #ffffff; --border: #ddd9d3;
+  --text: #1c1b19; --text-muted: #5e5c57;
+  --accent: #b4531f; --accent-contrast: #ffffff;
+  --ok: #2f7a4c; --warn: #8a6a12; --crit: #b3342a;
+  color-scheme: light;
+}
+
+/* Black: pure black background for OLED night use. */
+[data-theme='black'] {
+  --bg: #000000; --surface: #0c0c0d; --surface-raised: #17181a; --border: #26272a;
+  --text: #eceae6; --text-muted: #9c9a94;
+  --accent: #e0763a; --accent-contrast: #000000;
+  --ok: #5baf7a; --warn: #d8b24a; --crit: #e05a4f;
+  color-scheme: dark;
+}

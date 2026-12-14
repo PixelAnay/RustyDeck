@@ -1,0 +1,17 @@
+{
+  "name": "@rustydeck/sdk",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Widget SDK: context types, topic state, formatters, i18n and the phone bridge definition.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

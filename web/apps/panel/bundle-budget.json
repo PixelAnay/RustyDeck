@@ -1,0 +1,8 @@
+{
+  "entryJs": 40000,
+  "totalJs": 56000,
+  "totalCss": 8000,
+  "largestChunk": 40000,
+  "fontsRaw": 90000,
+  "totalRaw": 270000
+}

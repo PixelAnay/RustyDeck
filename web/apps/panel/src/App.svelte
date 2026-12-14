@@ -1,49 +1,153 @@
 <script lang="ts">
-  import { Connection } from './lib/connection';
-  import { topicsOf, type WidgetCfg } from './lib/widgets';
-  import Metric from './lib/Metric.svelte';
-  import Net from './lib/Net.svelte';
-  import Clock from './lib/Clock.svelte';
-  import ActionGrid from './lib/ActionGrid.svelte';
+  import { onMount } from 'svelte';
+  import { Icon, PageDots, Toast } from '@rustydeck/ui';
+  import type { BridgeCallbacks } from '@rustydeck/sdk';
+  import type { Orientation } from '@rustydeck/grid';
+  import type { Session } from './store/session';
+  import { indexOfPage, normalizeLayout } from './store/layout';
+  import type { PanelDeps } from './widgets/context';
+  import { useStore } from './widgets/use.svelte';
+  import PageView from './shell/PageView.svelte';
+  import Overview from './shell/Overview.svelte';
+  import { createIdleReturn } from './shell/gesture';
+  import { createHints } from './shell/hint';
 
-  let tick = $state(0);
-  const conn = new Connection(() => (tick += 1));
-  conn.subscribe(['layout']);
-  conn.start();
+  let { session, deps, demo = false }: { session: Session; deps: PanelDeps; demo?: boolean } = $props();
+  const t = deps.i18n.t;
 
-  const layout = $derived.by(() => {
-    tick;
-    return conn.store.topics.get('layout')?.data as { pages: { widgets: WidgetCfg[] }[] } | undefined;
+  const status = useStore(session.status);
+  const lastSeen = useStore(session.lastSeen);
+  const layoutTopic = useStore(session.topic<unknown>('layout'));
+  const layout = $derived(normalizeLayout(layoutTopic.value.value));
+
+  const hints = createHints();
+  const hint = useStore(hints.current);
+  deps.openSetup = () => hints.show(t('frame.setupHint'));
+
+  let index = $state(0);
+  let currentId: string | null = null;
+  let seeded = false;
+  let overview = $state(false);
+  let orientation: Orientation = 'landscape';
+  const attended = $state(new Set<string>());
+  deps.attention = (id, on) => {
+    if (on) attended.add(id);
+    else attended.delete(id);
+  };
+  const attention = $derived.by(() => {
+    const out: Record<number, number> = {};
+    layout?.pages.forEach((p, i) => {
+      const n = p.widgets.filter((w) => attended.has(w.id)).length;
+      if (n > 0) out[i] = n;
+    });
+    return out;
   });
-  const widgets = $derived(layout?.pages[0]?.widgets ?? []);
+
+  // Keep the user on their page when the layout changes. The first layout opens the home page.
   $effect(() => {
-    conn.subscribe(topicsOf(widgets));
+    const l = layout;
+    if (!l) return;
+    if (!seeded) {
+      seeded = true;
+      index = l.homeIndex;
+    } else {
+      index = indexOfPage(l, currentId, index);
+    }
+    currentId = l.pages[index]?.id ?? null;
   });
-  const offline = $derived.by(() => {
-    tick;
-    return conn.status === 'offline';
-  });
-  function dataOf(topic: string | undefined): any {
-    tick;
-    return topic ? conn.store.topics.get(topic)?.data : undefined;
+
+  function go(i: number): void {
+    const l = layout;
+    if (!l || l.pages.length === 0) return;
+    index = Math.min(l.pages.length - 1, Math.max(0, i));
+    currentId = l.pages[index]?.id ?? null;
   }
+
+  const idle = createIdleReturn({
+    timeoutSec: () => layout?.pages[index]?.idleReturnSec ?? layout?.idleReturnSec ?? 0,
+    isHome: () => index === (layout?.homeIndex ?? 0),
+    goHome: () => {
+      overview = false;
+      go(layout?.homeIndex ?? 0);
+    }
+  });
+  $effect(() => {
+    // Restart the idle timer when the page changes by any route.
+    index;
+    idle.poke();
+  });
+
+  function key(e: KeyboardEvent): void {
+    idle.poke();
+    const el = e.target as HTMLElement | null;
+    if (overview || (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) return;
+    if (e.key === 'ArrowRight') go(index + 1);
+    else if (e.key === 'ArrowLeft') go(index - 1);
+  }
+
+  onMount(() => {
+    const permanent = session.retain('layout');
+    const visibility = (): void => session.setPaused(document.hidden);
+    document.addEventListener('visibilitychange', visibility);
+    const cb: Partial<BridgeCallbacks> = {
+      onLifecycle: (s) => session.setPaused(s === 'paused' || s === 'screen-off'),
+      onBack: () => {
+        if (overview) overview = false;
+        else go(layout?.homeIndex ?? 0);
+      }
+    };
+    window.rustydeck = cb;
+    return () => {
+      permanent();
+      idle.stop();
+      document.removeEventListener('visibilitychange', visibility);
+      window.rustydeck = undefined;
+    };
+  });
+
+  const offline = $derived(status.value === 'offline');
+  const banner = $derived.by(() => {
+    if (status.value === 'offline') return lastSeen.value === null ? t('banner.offlineNever') : t('banner.offlineSince', { time: deps.fmt.time(lastSeen.value) });
+    if (status.value === 'connecting' && lastSeen.value === null && !layout) return t('banner.connecting');
+    return '';
+  });
+  const emptyText = $derived.by(() => {
+    const s = layoutTopic.value;
+    if (s.status === 'error' || (s.status === 'unavailable' && s.reason !== 'needs_setup')) return t('shell.layoutError');
+    if (layout && layout.pages.length === 0) return t('shell.noPages');
+    if (s.status === 'loading') return offline ? t('shell.layoutMissing') : t('shell.layoutLoading');
+    return t('shell.layoutMissing');
+  });
 </script>
 
+<svelte:window onpointerdowncapture={() => idle.poke()} onkeydown={key} />
+
 <div class="shell">
-  {#if offline}<div class="banner" role="status">Cannot reach the agent. Retrying.</div>{/if}
-  {#if widgets.length === 0}
-    <div class="center">{offline ? 'Offline' : 'Loading layout'}</div>
+  {#if banner}
+    <div class="banner" role="status"><Icon name="wifi-slash" size={20} /><span>{banner}</span></div>
+  {/if}
+  {#if demo}<div class="demo" role="note">{t('banner.demo')}</div>{/if}
+  {#if hint.value}
+    <div class="hint"><Toast kind={hint.value.kind} text={hint.value.text} closeLabel={t('common.close')} onclose={hints.hide} /></div>
+  {/if}
+
+  {#if layout && layout.pages.length > 0}
+    <PageView {layout} {index} {deps} {offline} onindex={go} onorientation={(o) => (orientation = o)} />
+    <PageDots count={layout.pages.length} current={index} {attention} label={t('shell.pages')} onopen={() => (overview = true)} />
+    {#if overview}
+      <Overview pages={layout.pages} {index} {t} onselect={(i) => { go(i); overview = false; }} onclose={() => (overview = false)} />
+    {/if}
   {:else}
-    <div class="grid">
-      {#each widgets as w (w.id)}
-        <section class="widget" style="grid-column:{w.x + 1} / span {w.w};grid-row:{w.y + 1} / span {w.h}">
-          {#if w.type === 'metric'}<Metric cfg={w} data={dataOf(w.topic)} />
-          {:else if w.type === 'net'}<Net cfg={w} data={dataOf(w.topic)} />
-          {:else if w.type === 'clock'}<Clock />
-          {:else if w.type === 'action-grid'}<ActionGrid cfg={w} onact={(id) => conn.act(id)} />
-          {:else}<div class="empty">Unknown widget: {w.type}</div>{/if}
-        </section>
-      {/each}
-    </div>
+    <div class="center" role="status">{emptyText}</div>
   {/if}
 </div>
+
+<style>
+  .shell { height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+  .banner { display: flex; align-items: center; gap: var(--space-3); margin: var(--edge) var(--edge) 0; padding: var(--space-3) var(--space-4);
+    background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-control); font-size: var(--fs-body); }
+  .banner :global(.icon) { color: var(--crit); }
+  .demo { position: absolute; top: 2px; inset-inline-end: var(--edge); z-index: 5; font-size: var(--fs-micro); font-weight: 500; color: var(--text-muted); pointer-events: none; }
+  .hint { position: absolute; top: var(--edge); inset-inline: var(--edge); z-index: 20; }
+  .center { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-6); color: var(--text-muted); }
+</style>

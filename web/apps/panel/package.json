@@ -6,11 +6,18 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json && node ../../../tools/syntax-gate.mjs dist",
+    "size": "node ../../../tools/check-bundle-size.mjs dist bundle-budget.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json && vite build && node ../../../tools/syntax-gate.mjs dist && node ../../../tools/check-bundle-size.mjs dist bundle-budget.json",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@rustydeck/grid": "workspace:*",
+    "@rustydeck/sdk": "workspace:*",
+    "@rustydeck/ui": "workspace:*"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "happy-dom": "^20.0.0",
     "svelte": "^5.61.0",
     "svelte-check": "^4.8.0",
     "typescript": "^6.0.3",
@@ -18,4 +25,3 @@
     "vitest": "^5.1.2"
   }
 }
-

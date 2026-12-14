@@ -1,0 +1,11 @@
+{
+  "common.noData": "No data",
+  "time.justNow": "just now",
+  "time.secAgo": "{n} s ago",
+  "time.minAgo": "{n} min ago",
+  "time.hourAgo": "{n} h ago",
+  "time.dayAgo": "{n} d ago",
+  "test.hello": "Hello {name}",
+  "test.items.one": "{n} item",
+  "test.items.other": "{n} items"
+}

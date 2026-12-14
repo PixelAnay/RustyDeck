@@ -1,0 +1,29 @@
+{
+  "name": "@rustydeck/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "RustyDeck design tokens, themes, fonts, icons and shared components.",
+  "svelte": "./src/index.ts",
+  "exports": {
+    ".": { "svelte": "./src/index.ts", "default": "./src/index.ts" },
+    "./tokens.css": "./src/tokens.css",
+    "./base.css": "./src/base.css",
+    "./fonts.css": "./src/fonts.css",
+    "./icons/sprite.svg": "./icons/sprite.svg"
+  },
+  "scripts": {
+    "icons": "node scripts/build-icons.mjs",
+    "contrast": "node scripts/contrast.mjs",
+    "check": "svelte-check --tsconfig ./tsconfig.json && node scripts/contrast.mjs",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "svelte": "^5.61.0",
+    "svelte-check": "^4.8.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}

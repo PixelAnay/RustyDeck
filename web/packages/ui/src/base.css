@@ -1,0 +1,34 @@
+/* Base layer: reset, type, focus ring, cursor rules, reduced motion, buttons. Uses tokens only. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font-family: var(--font-sans); font-size: 16px; line-height: 1.35; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.num, .tabular { font-variant-numeric: tabular-nums; }
+.unit { color: var(--text-muted); font-size: var(--fs-label); font-weight: 500; margin-inline-start: var(--space-1); }
+.muted { color: var(--text-muted); }
+.mono { font-family: var(--font-mono); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* R-39: pointer on enabled controls, not-allowed on disabled ones. */
+a[href], button, summary, select, label[for], [role='button'], [role='tab'], [role='switch'], input[type='checkbox'], input[type='radio'], input[type='range'] { cursor: pointer; }
+button:disabled, [aria-disabled='true'], input:disabled, select:disabled { cursor: not-allowed; }
+
+/* R-32: visible focus, 2 px accent with 2 px offset (DESIGN.md section 14). */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.btn { min-width: 44px; min-height: 44px; padding: 0 var(--space-5); border: 1px solid var(--border);
+  border-radius: var(--radius-control); background: var(--surface-raised); color: var(--text); font-size: var(--fs-body);
+  font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3);
+  transition: transform var(--dur-press) var(--ease), background-color var(--dur-press) var(--ease); }
+.btn:hover:not(:disabled) { background: var(--border); }
+.btn:active:not(:disabled) { transform: scale(0.97); background: var(--border); }
+.btn:disabled { color: var(--text-muted); background: var(--surface); border-style: dashed; }
+.btn[aria-busy='true'] { color: var(--text-muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn.quiet { background: transparent; border-color: transparent; }
+.btn.danger { border-color: var(--crit); color: var(--crit); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
