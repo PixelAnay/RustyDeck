@@ -63,7 +63,7 @@ async function boot(): Promise<void> {
     native: window.RustyDeckNative ?? null
   });
   if (browserPanel && !params.has('preview')) createWakeLock().start();
-  mount(App, { target: root, props: { session, deps, demo, preview: transport.kind === 'preview', access } });
+  mount(App, { target: root, props: { session, deps, demo, preview: transport.kind === 'preview', access, native: window.RustyDeckNative ?? null } });
   session.start();
 }
 

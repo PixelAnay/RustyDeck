@@ -9,6 +9,10 @@ export interface NativeBridge {
   /** Pairing bridge methods (bridge.ts). Optional here because tests and old shells may not have them. */
   pcs?(): string;
   forgetPc?(id: string): boolean;
+  selectPc?(id: string): boolean | void;
+  pairFromLink?(link: string): boolean;
+  startQrScan?(): boolean;
+  addPcHost?(id: string, host: string): boolean;
 }
 
 declare global {

@@ -6,7 +6,6 @@
   "time.minAgo": "{n} min ago",
   "time.hourAgo": "{n} h ago",
   "time.dayAgo": "{n} d ago",
-
   "frame.loading": "Waiting for data",
   "frame.openSetup": "Open setup",
   "frame.notSupported": "{title} is not reported by this computer.",
@@ -16,12 +15,10 @@
   "frame.loadFailed": "Could not load this widget. Reload the panel.",
   "frame.unknownType": "This panel does not know the widget type \"{type}\". Update the app or remove the widget in the editor.",
   "frame.setupHint": "Open the RustyDeck editor on your computer to finish setup.",
-
   "banner.connecting": "Connecting to your PC",
   "banner.offlineSince": "PC not connected. Showing values from {time}.",
   "banner.offlineNever": "PC not connected. Check that RustyDeck is running on your computer.",
   "banner.demo": "Demo data",
-
   "shell.pages": "Pages. Open the page overview",
   "shell.overview": "Pages",
   "shell.current": "Current page",
@@ -37,11 +34,9 @@
   "shell.overflow.one": "{n} widget does not fit this orientation.",
   "shell.overflow.other": "{n} widgets do not fit this orientation.",
   "shell.bootFailed": "This WebView is too old for the RustyDeck panel. Update Android System WebView and try again.",
-
   "action.notAllowedBrowser": "Not allowed from a browser. Run it from the phone app or on the computer.",
   "action.notAllowed": "The computer does not allow this action from this device.",
   "action.holdRequired": "This action needs a hold to confirm.",
-
   "pair.title": "Pair this browser",
   "pair.intro": "On your computer, open the RustyDeck editor, add a browser device and type the code it shows.",
   "pair.revoked": "This browser was removed from your computer. Pair it again to keep using the panel.",
@@ -66,7 +61,6 @@
   "native.removed.title": "This phone was removed",
   "native.removed.body": "{name} no longer accepts this phone. Pair it again from the RustyDeck editor on your computer.",
   "native.removed.bodyNoName": "Your computer no longer accepts this phone. Pair it again from the RustyDeck editor on your computer.",
-
   "widget.unknown.name": "Widget",
   "widget.clock.name": "Clock",
   "widget.metric.name": "Metric",
@@ -115,5 +109,8 @@
   "widget.net.name": "Network",
   "widget.net.down": "Down",
   "widget.net.up": "Up",
-  "widget.chart.label": "Last values of {label}"
+  "widget.chart.label": "Last values of {label}",
+  "native.banner.manage": "PCs",
+  "native.overview.open": "This phone and its PCs",
+  "native.removed.pairAgain": "Pair again"
 }

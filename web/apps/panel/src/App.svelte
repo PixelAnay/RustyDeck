@@ -15,8 +15,11 @@
   import PairingScreen from './pairing/PairingScreen.svelte';
   import RemovedScreen from './pairing/RemovedScreen.svelte';
   import { claimPairing, browserDeviceName } from './pairing/claim';
+  import type PhoneScreenType from './pairing/PhoneScreen.svelte';
+  import type { PairEvent, PhoneNative } from './pairing/phone';
+  import type { NativeBridge } from './transport/android';
 
-  let { session, deps, demo = false, preview = false, access = null }: { session: Session; deps: PanelDeps; demo?: boolean; preview?: boolean; access?: Access | null } = $props();
+  let { session, deps, demo = false, preview = false, access = null, native = null }: { session: Session; deps: PanelDeps; demo?: boolean; preview?: boolean; access?: Access | null; native?: NativeBridge | null } = $props();
   const t = deps.i18n.t;
 
   const status = useStore(session.status);
@@ -35,6 +38,24 @@
   let currentId: string | null = null;
   let seeded = false;
   let overview = $state(false);
+  // The pairing screen is a separate chunk, fetched the first time it is needed. Old shells without the bridge methods get no controls.
+  const canPair = !!native?.pairFromLink;
+  let phone = $state(false);
+  // A report that arrives while the screen is closed (a link opened from outside the app) opens it with that report.
+  // svelte-ignore non_reactive_update
+  let pendingPair: PairEvent | null = null;
+  let PhoneScreen = $state<typeof PhoneScreenType | null>(null);
+  const closePhone = (): void => { phone = false; pendingPair = null; };
+  async function showPhone(): Promise<void> {
+    overview = false;
+    phone = true;
+    PhoneScreen ??= (await import('./pairing/PhoneScreen.svelte')).default;
+  }
+  // No paired PC and no route: go straight to pairing, once. (A USB cable connects without one.)
+  $effect(() => {
+    // The shell lists paired PCs as JSON text: an empty list is exactly "[]".
+    if (canPair && !PhoneScreen && status.value === 'offline' && native?.pcs?.() === '[]') void showPhone();
+  });
   let orientation: Orientation = 'landscape';
   const attended = $state(new Set<string>());
   deps.attention = (id, on) => {
@@ -98,8 +119,14 @@
     document.addEventListener('visibilitychange', visibility);
     const cb: Partial<BridgeCallbacks> = {
       onLifecycle: (s) => session.setPaused(s === 'paused' || s === 'screen-off'),
+      onPair: (s, detail) => {
+        if (phone && PhoneScreen) return;
+        pendingPair = [s, detail];
+        if (!phone) void showPhone();
+      },
       onBack: () => {
-        if (overview) overview = false;
+        if (phone) closePhone();
+        else if (overview) overview = false;
         else go(layout?.homeIndex ?? 0);
       }
     };
@@ -132,12 +159,14 @@
 
 {#if gateView.state === 'pair'}
   <PairingScreen {t} reason={gateView.reason} claim={(code) => claimPairing(code, { deviceName: browserDeviceName() })} onpaired={() => access?.paired()} />
+{:else if phone && PhoneScreen}
+  <PhoneScreen {t} bridge={native as PhoneNative} reason={gateView.state === 'removed' ? 'removed' : 'manual'} initial={pendingPair} onclose={closePhone} onpaired={() => { closePhone(); access?.paired(); }} />
 {:else if gateView.state === 'removed'}
-  <RemovedScreen {t} pcName={gateView.pcName} />
+  <RemovedScreen {t} pcName={gateView.pcName} onpair={canPair ? showPhone : undefined} />
 {:else}
 <div class="shell">
   {#if banner}
-    <div class="banner" role="status"><Icon name="wifi-slash" size={20} /><span>{banner}</span></div>
+    <div class="banner" role="status"><Icon name="wifi-slash" size={20} /><span>{banner}</span>{#if canPair}<button class="btn quiet" type="button" onclick={showPhone}>{t('native.banner.manage')}</button>{/if}</div>
   {/if}
   {#if demo}<div class="demo" role="note">{t('banner.demo')}</div>{/if}
   {#if hint.value}
@@ -148,7 +177,7 @@
     <PageView {layout} {index} {deps} {offline} onindex={go} onorientation={(o) => (orientation = o)} />
     <PageDots count={layout.pages.length} current={index} {attention} label={t('shell.pages')} onopen={() => (overview = true)} />
     {#if overview}
-      <Overview pages={layout.pages} {index} {t} onselect={(i) => { go(i); overview = false; }} onclose={() => (overview = false)} />
+      <Overview pages={layout.pages} {index} {t} onselect={(i) => { go(i); overview = false; }} onclose={() => (overview = false)} onphone={canPair ? showPhone : undefined} />
     {/if}
   {:else}
     <div class="center" role="status">{emptyText}</div>
@@ -161,6 +190,7 @@
   .banner { display: flex; align-items: center; gap: var(--space-3); margin: var(--edge) var(--edge) 0; padding: var(--space-3) var(--space-4);
     background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-control); font-size: var(--fs-body); }
   .banner :global(.icon) { color: var(--crit); }
+  .banner span { flex: 1; }
   .demo { position: absolute; bottom: var(--space-3); inset-inline-start: var(--edge); z-index: 5; padding: var(--space-1) var(--space-3); background: var(--surface-raised); border: 1px solid var(--border); border-radius: 4px; font-size: var(--fs-micro); font-weight: 500; color: var(--text); pointer-events: none; }
   .hint { position: absolute; top: var(--edge); inset-inline: var(--edge); z-index: 20; }
   .center { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-6); color: var(--text-muted); }

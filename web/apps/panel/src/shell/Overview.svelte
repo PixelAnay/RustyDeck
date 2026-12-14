@@ -5,7 +5,7 @@
   import type { Translate } from '@rustydeck/sdk';
   import { registry } from '../widgets/registry';
 
-  let { pages, index, t, onselect, onclose }: { pages: PageCfg[]; index: number; t: Translate; onselect: (i: number) => void; onclose: () => void } = $props();
+  let { pages, index, t, onselect, onclose, onphone }: { pages: PageCfg[]; index: number; t: Translate; onselect: (i: number) => void; onclose: () => void; onphone?: () => void } = $props();
   let root: HTMLDivElement | undefined = $state();
   let opener: Element | null = null;
 
@@ -56,11 +56,13 @@
       </li>
     {/each}
   </ul>
+  {#if onphone}<button class="btn phone" type="button" onclick={onphone}>{t('native.overview.open')}</button>{/if}
 </div>
 
 <style>
   .overview { position: absolute; inset: 0; z-index: 10; background: var(--bg); padding: var(--edge) var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); overflow-y: auto; }
   .head { display: flex; align-items: center; justify-content: space-between; }
+  .phone { align-self: flex-start; }
   h2 { margin: 0; font-size: var(--fs-title); font-weight: 600; }
   .pages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--gap); }
   .card { width: 100%; min-height: 96px; text-align: start; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--pad); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-widget); color: var(--text); }
