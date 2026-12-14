@@ -1,0 +1,13 @@
+﻿[package]
+name = "rd-adb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "macros", "net", "io-util", "time", "process", "sync"] }
+tracing = "0.1"
