@@ -6,6 +6,7 @@ pub mod config_api;
 pub mod demand;
 pub mod hub;
 pub mod logging;
+pub mod platform;
 pub mod secret;
 pub mod server;
 pub mod source;

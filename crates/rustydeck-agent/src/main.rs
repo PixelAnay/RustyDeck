@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
-use rustydeck_agent::actions::{Actions, StubExecutor};
+use rustydeck_agent::actions::Actions;
 use rustydeck_agent::auth::LocalAuth;
 use rustydeck_agent::config_api::ConfigApi;
 use rustydeck_agent::hub::Hub;
+use rustydeck_agent::platform::{Platform, PlatformExecutor};
 use rustydeck_agent::server::{self, AppState};
 use rustydeck_agent::supervisor::Supervisor;
 use rustydeck_agent::{demand, logging, sources};
@@ -74,6 +75,7 @@ async fn stopped(token: CancellationToken) {
     token.cancelled().await;
 }
 
+#[allow(clippy::too_many_lines)] // linear startup sequence
 #[tokio::main(worker_threads = 2)]
 async fn main() -> anyhow::Result<()> {
     let Some(opts) = parse_args()? else {
@@ -91,14 +93,21 @@ async fn main() -> anyhow::Result<()> {
 
     let hub = Arc::new(Hub::new());
     let supervisor = Supervisor::new();
-    let _controllers = sources::start(&supervisor, &hub, opts.demo, demand::DEFAULT_GRACE);
+    let platform = Platform::for_mode(opts.demo);
+    let _controllers = sources::start_with(
+        &supervisor,
+        &hub,
+        opts.demo,
+        demand::DEFAULT_GRACE,
+        &platform,
+    );
 
     let auth = Arc::new(LocalAuth::generate().context("create the local session token")?);
     match auth.write_token_file(&opts.dir) {
         Ok(p) => tracing::info!(path = %p.display(), "local token file written"),
         Err(e) => tracing::warn!(error = %e, "cannot write the local token file"),
     }
-    let actions = Arc::new(Actions::new(Arc::new(StubExecutor)));
+    let actions = Arc::new(Actions::new(Arc::new(PlatformExecutor::new(platform))));
     let mut state = AppState::new(
         hub.clone(),
         supervisor.clone(),

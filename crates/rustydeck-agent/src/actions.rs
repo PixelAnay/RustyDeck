@@ -290,6 +290,7 @@ impl Actions {
             .unwrap_or_else(PoisonError::into_inner)
             .get(id)
             .cloned()
+            .or_else(|| crate::platform::builtin_spec(id))
     }
 
     /// Drop limiter history and unused nonces of a closed session.
