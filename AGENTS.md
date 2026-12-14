@@ -190,7 +190,7 @@ Newest first. One entry per working session. Keep entries short.
   ssembleDebug testDebugUnitTest lintDebug, and a live agent smoke run (health, 401 without auth, layout JSON).
 - NOT verified: anything on a real phone or emulator (TLS pin, USB key provider, adb against a real server),
   and the GitHub workflows have never run.
-- Environment: JDK 17 at C:\Users\atech\tools\jdk17, Gradle 9.9.4 at C:\Users\atech\tools\gradle-9.9.4. For
+- Environment: JDK 17 at %USERPROFILE%\tools\jdk17, Gradle 9.9.4 at %USERPROFILE%\tools\gradle-9.9.4. For
   Android builds set JAVA_HOME to the JDK and ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk.
 - Agent defaults: local 127.0.0.1:47600, LAN --lan 47601, USB random port behind db reverse.
 - Next: panel work (M2) lands, then M1.1/M1.2 (rd-core, TS export), M1.12, M0.6/M0.7, M3.9/M3.10, M4.3 onward.
