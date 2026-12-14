@@ -24,7 +24,7 @@ const server = spawn(process.execPath, [resolve(here, '../node_modules/vite/bin/
 const failures = [];
 try {
   await new Promise((r) => setTimeout(r, 2500));
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--disable-gpu', '--disable-gpu-compositing'] });
   for (const s of sizes) {
     const ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.dpr, hasTouch: true });
     const page = await ctx.newPage();

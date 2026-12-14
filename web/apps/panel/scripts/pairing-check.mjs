@@ -15,7 +15,7 @@ const check = (name, ok, extra = '') => { log.push(`${ok ? 'PASS' : 'FAIL'} ${na
 let browser;
 try {
   await new Promise((r) => setTimeout(r, 2500));
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ['--disable-gpu', '--disable-gpu-compositing'] });
   for (const size of [{ w: 360, h: 640 }, { w: 800, h: 600 }, { w: 640, h: 300 }]) {
     const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, hasTouch: true });
     const page = await ctx.newPage();
