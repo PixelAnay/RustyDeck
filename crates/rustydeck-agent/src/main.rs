@@ -9,11 +9,14 @@ use rustydeck_agent::auth::LocalAuth;
 use rustydeck_agent::config_api::ConfigApi;
 use rustydeck_agent::hub::Hub;
 use rustydeck_agent::onboarding::{AdbExeInstaller, Onboarding};
+use rustydeck_agent::pairing::{hosts, Pairing, PairingConfig};
 use rustydeck_agent::platform::{Platform, PlatformExecutor};
 use rustydeck_agent::server::{self, AppState};
 use rustydeck_agent::supervisor::Supervisor;
 #[cfg(windows)]
 use rustydeck_agent::tray;
+use rustydeck_agent::usb::UsbIdentity;
+use rustydeck_agent::wifi::{WifiService, DEFAULT_PORT as DEFAULT_LAN_PORT};
 use rustydeck_agent::{demand, logging, sources};
 use tokio_util::sync::CancellationToken;
 
@@ -31,8 +34,6 @@ fn default_dir() -> PathBuf {
 
 /// Loopback listener (panel, editor API). BLUEPRINT D-014.
 const DEFAULT_PORT: u16 = 47600;
-/// Wi-Fi browser listener, opt-in with `--lan`.
-const DEFAULT_LAN_PORT: u16 = 47601;
 
 struct Options {
     demo: bool,
@@ -214,6 +215,26 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
         Err(e) => tracing::error!(error = %e, "config is unavailable; the editor cannot save"),
     }
 
+    // One TLS identity for USB and Wi-Fi: its fingerprint is the pin phones store.
+    let identity = Arc::new(
+        UsbIdentity::load_or_create(&opts.dir).context("create or load the TLS certificate")?,
+    );
+    let lan_port = opts.lan_port.unwrap_or(DEFAULT_LAN_PORT);
+    let pairing = Pairing::open(
+        PairingConfig {
+            dir: opts.dir.clone(),
+            pc_name: state.host.clone(),
+            fingerprint: identity.fingerprint().to_owned(),
+            port: lan_port,
+            addresses: Arc::new(hosts::interface_addresses),
+        },
+        state.hub.clone(),
+    )
+    .context("open the paired device list")?;
+    let wifi = WifiService::new(pairing.clone(), identity, supervisor.clone(), lan_port);
+    state = state.with_pairing(pairing.clone()).with_wifi(wifi.clone());
+    wifi.set_router(server::lan_router(state.clone(), opts.panel.clone()));
+
     let local_addr = SocketAddr::from(([127, 0, 0, 1], opts.port));
     let local = tokio::net::TcpListener::bind(local_addr).await.with_context(|| {
         format!(
@@ -247,17 +268,17 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
     );
 
     let usb_state = state.clone();
-    let lan = if opts.lan {
-        let port = opts.lan_port.unwrap_or(DEFAULT_LAN_PORT);
-        let addr = SocketAddr::from(([0, 0, 0, 0], port));
-        let l = tokio::net::TcpListener::bind(addr).await.with_context(|| {
-            format!("Port {port} (Wi-Fi listener) is already in use; try --lan-port")
-        })?;
-        tracing::warn!("browser listener on http://{addr}: panel and /ws only, no /api");
-        Some((l, server::lan_router(state.clone(), opts.panel.clone())))
-    } else {
-        None
-    };
+    // `--lan` starts the Wi-Fi listener now (and fails loudly when the port is taken); a saved "Wi-Fi on" from the
+    // editor starts it too, but a problem there only warns.
+    if opts.lan {
+        wifi.apply(true)
+            .await
+            .context("start the Wi-Fi listener (try --lan-port)")?;
+    } else if pairing.wifi_prefs().enabled {
+        if let Err(e) = wifi.apply(true).await {
+            tracing::warn!(error = %e, "the saved Wi-Fi listener could not start");
+        }
+    }
 
     let mut usb_cfg = rustydeck_agent::usb::UsbConfig::new(opts.dir.clone());
     usb_cfg.assets = Some(assets);
@@ -284,26 +305,15 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
     let _tray = start_tray(&opts, &supervisor, &state, &auth, has_editor, &shutdown);
 
     let local_srv = axum::serve(local, local_app).with_graceful_shutdown(stopped(shutdown.clone()));
-    let lan_srv = async {
-        match lan {
-            Some((l, app)) => {
-                axum::serve(l, app)
-                    .with_graceful_shutdown(stopped(shutdown.clone()))
-                    .await
-            }
-            None => Ok(()),
-        }
-    };
     let ctrl_c = async {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => shutdown.cancel(),
             () = shutdown.cancelled() => {}
         }
     };
-    let (a, b, ()) = tokio::join!(local_srv, lan_srv, ctrl_c);
+    let (a, ()) = tokio::join!(local_srv, ctrl_c);
     supervisor.shutdown().await;
     a?;
-    b?;
     Ok(())
 }
 

@@ -28,3 +28,11 @@ ports, platform order, signing, license and identity.
 - A tampered release is detectable even when its SHA-256 file is replaced too.
 - The package id cannot change after publishing.
 - macOS adapters, menu bar, dmg and notarization wait until Windows and Linux work.
+
+## Addendum: Wi-Fi listener and pairing (M5.1, M5.2, M5.3, M5.5, M5.8)
+| Id | Decision |
+|---|---|
+| D-020 | The Wi-Fi listener reuses the USB certificate (one agent identity, one pin) and starts and stops at runtime. The choice is saved in `devices.toml` under `[wifi]`. |
+| D-021 | Device tokens are 256 random bits; `devices.toml` holds their SHA-256 only. Browser clients use the `__Host-rd-browser` cookie and cannot run dangerous actions. |
+| D-022 | Pairing codes have 8 characters from a 31-letter alphabet (about 40 bits), live 5 minutes, allow 10 wrong guesses, and lock a source address out after 5. The online guess budget is why a shorter code than the 128 bits in BLUEPRINT 8.3 is acceptable. |
+| D-023 | The route exposure test reads the router source files, so a new route fails the build until the table and `SECURITY.md` are updated. |

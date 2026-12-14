@@ -212,12 +212,14 @@ impl Executor for StubExecutor {
     }
 }
 
-/// Who is asking. `trusted` is false for listeners that cannot authenticate the device yet (Wi-Fi browser until
-/// pairing, M5).
+/// Who is asking. `trusted` is false for a connection that did not authenticate (no listener builds one today;
+/// unpaired Wi-Fi sockets are refused before a session exists).
 #[derive(Debug, Clone, Copy)]
 pub struct Caller {
     pub session: u64,
     pub trusted: bool,
+    /// May run `dangerous` actions. False for browser panels (BLUEPRINT 8.6); they cannot even start a hold.
+    pub dangerous: bool,
 }
 
 struct Nonce {
@@ -349,6 +351,11 @@ impl Actions {
                 "this action is turned off in the actions file".into(),
             ));
         }
+        if spec.risk == Risk::Dangerous && !caller.dangerous {
+            return Err(ActionError::NotAllowed(
+                "this device is not allowed to run dangerous actions".into(),
+            ));
+        }
         Ok(())
     }
 
@@ -451,6 +458,7 @@ mod tests {
     const C: Caller = Caller {
         session: 1,
         trusted: true,
+        dangerous: true,
     };
 
     async fn run(
@@ -505,6 +513,7 @@ mod tests {
         let other = Caller {
             session: 2,
             trusted: true,
+            dangerous: true,
         };
         assert!(a.invoke(other, "a21", &Value::Null, t).await.is_ok());
     }
@@ -562,6 +571,7 @@ mod tests {
         let thief = Caller {
             session: 9,
             trusted: true,
+            dangerous: true,
         };
         let r = a
             .invoke(
@@ -613,6 +623,7 @@ mod tests {
         let lan = Caller {
             session: 3,
             trusted: false,
+            dangerous: true,
         };
         assert!(matches!(
             a.invoke(lan, "t.safe", &Value::Null, t).await,

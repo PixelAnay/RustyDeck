@@ -1,151 +1,296 @@
-//! M5.8 (start): which routes each listener exposes. Adding a route to a non-local listener must change this table
-//! on purpose.
+//! M5.8: the route exposure table. Every route on every listener (local, USB, Wi-Fi) is listed here with what an
+//! unauthenticated request gets. Two checks keep the table honest:
+//!
+//! 1. `each_listener_exposes_exactly_its_routes` sends every row to the real routers and compares the status.
+//! 2. `table_covers_every_route_declared_in_source` reads the router source files and fails when a route is added,
+//!    removed or duplicated without updating `SOURCE_ROUTES` (and, by the rule on that list, this table).
+//!
+//! Adding a route to any router means: add its row(s) here, add it to `SOURCE_ROUTES`, document its auth in
+//! `SECURITY.md`. Adding one to the Wi-Fi or USB router is a security decision (AGENTS.md section 7).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::http::{header, Method, Request, StatusCode};
+use axum::http::{Method, Request, StatusCode};
 use axum::Router;
-use rustydeck_agent::actions::{Actions, StubExecutor};
-use rustydeck_agent::auth::LocalAuth;
-use rustydeck_agent::config_api::ConfigApi;
-use rustydeck_agent::hub::Hub;
-use rustydeck_agent::logging::LogRing;
-use rustydeck_agent::server::{self, AppState};
-use rustydeck_agent::supervisor::Supervisor;
+use rustydeck_agent::platform::AssetStore;
+use rustydeck_agent::usb::{usb_router_with_assets, DeviceKeys};
 use tower::ServiceExt;
 
-const PORT: u16 = 47600;
-const LAN_PORT: u16 = 47601;
-const TOKEN: &str = "test-token";
+mod pairing_support;
+mod usb_support;
+use pairing_support::{call, rig, Rig, LAN_HOST, LOCAL_HOST};
+use usb_support::echo_handler;
 
-/// (method, path, exposed on the local listener, exposed on the LAN listener)
-///
-/// `/asset/<id>` is local and USB only and answers 404 for an unknown id, so this table cannot tell it from a
-/// missing route; `tests/assets_http.rs` covers it with a stored asset on all three listeners.
-const TABLE: &[(&str, &str, bool, bool)] = &[
-    ("GET", "/", true, true),
-    ("GET", "/healthz", true, true),
-    ("GET", "/ws", true, true),
-    ("GET", "/panel/", true, true),
-    ("GET", "/api/session", true, false),
-    ("POST", "/api/session", true, false),
-    ("GET", "/api/diagnostics", true, false),
-    ("GET", "/api/config/settings", true, false),
-    ("PUT", "/api/config/settings", true, false),
-    ("GET", "/api/config/layouts/default", true, false),
-    ("PUT", "/api/config/layouts/default", true, false),
-    ("GET", "/api/config/actions", true, false),
-    ("GET", "/api/onboarding/status", true, false),
-    ("POST", "/api/onboarding/install-app", true, false),
-    ("GET", "/api", false, false),
-    ("GET", "/api/", false, false),
-    ("GET", "/api/anything", false, false),
-    ("GET", "/api/config", false, false),
-    ("GET", "/editor/", false, false),
+/// `Some(status)`: the route exists and answers an unauthenticated request with exactly that status.
+/// `None`: the listener has no such route (its own 404 or 405).
+type Expect = Option<u16>;
+
+/// (method, path, local listener, USB listener, Wi-Fi listener with the browser panel on)
+#[rustfmt::skip]
+const TABLE: &[(&str, &str, Expect, Expect, Expect)] = &[
+    // Everyone.
+    ("GET",    "/healthz",                        Some(200), None,      Some(200)),
+    ("GET",    "/ws",                             Some(400), Some(401), Some(401)),
+    ("POST",   "/ws",                             None,      Some(401), Some(401)),
+    // Pages.
+    ("GET",    "/",                               Some(307), None,      Some(307)),
+    ("GET",    "/panel/",                         Some(200), None,      Some(200)),
+    ("GET",    "/panel/index.html",               Some(200), None,      Some(200)),
+    ("GET",    "/editor/",                        None,      None,      None),
+    // Artwork: local and USB (the store is empty here, so an unknown id is a 404 on local; USB checks the key first).
+    ("GET",    "/asset/art-00ff",                 Some(404), Some(401), None),
+    // Pairing claim: the Wi-Fi listener only.
+    ("POST",   "/pair/claim",                     None,      None,      Some(400)),
+    ("GET",    "/pair/claim",                     None,      None,      None),
+    // Local session.
+    ("GET",    "/api/session",                    Some(200), None,      None),
+    ("POST",   "/api/session",                    Some(422), None,      None),
+    // Editor API: local only, every one behind the local session.
+    ("GET",    "/api/diagnostics",                Some(401), None,      None),
+    ("GET",    "/api/config/settings",            Some(401), None,      None),
+    ("PUT",    "/api/config/settings",            Some(401), None,      None),
+    ("GET",    "/api/config/layouts/default",     Some(401), None,      None),
+    ("GET",    "/api/onboarding/status",          Some(401), None,      None),
+    ("POST",   "/api/onboarding/install-app",     Some(401), None,      None),
+    ("GET",    "/api/devices",                    Some(401), None,      None),
+    ("POST",   "/api/devices/d_0123456789ab/rename", Some(401), None,   None),
+    ("POST",   "/api/devices/d_0123456789ab/block",  Some(401), None,   None),
+    ("POST",   "/api/devices/d_0123456789ab/revoke", Some(401), None,   None),
+    ("POST",   "/api/devices/d_0123456789ab/layout", Some(401), None,   None),
+    ("POST",   "/api/pairing/start",              Some(401), None,      None),
+    ("GET",    "/api/pairing/status",             Some(401), None,      None),
+    ("POST",   "/api/pairing/cancel",             Some(401), None,      None),
+    ("GET",    "/api/wifi",                       Some(401), None,      None),
+    ("POST",   "/api/wifi",                       Some(401), None,      None),
+    // Wrong methods and unknown paths. On local, a wrong method under /api still meets the session check first.
+    ("DELETE", "/api/devices",                    Some(401), None,      None),
+    ("GET",    "/api/devices/d_0123456789ab/revoke", Some(401), None,  None),
+    ("PUT",    "/api/pairing/start",              Some(401), None,      None),
+    ("GET",    "/api",                            None,      None,      None),
+    ("GET",    "/api/",                           None,      None,      None),
+    ("GET",    "/api/anything",                   None,      None,      None),
+    ("GET",    "/api/config",                     None,      None,      None),
+    ("GET",    "/api/push/x",                     None,      None,      None),
+    ("POST",   "/api/notify",                     None,      None,      None),
+    ("GET",    "/app/apk",                        None,      None,      None),
+    ("GET",    "/devices",                        None,      None,      None),
+    ("POST",   "/pair",                           None,      None,      None),
 ];
 
-fn routers() -> (Router, Router, tempfile::TempDir) {
-    let dir = tempfile::tempdir().expect("dir");
-    std::fs::write(dir.path().join("index.html"), "<html></html>").expect("index");
-    let hub = Arc::new(Hub::new());
-    let actions = Arc::new(Actions::new(Arc::new(StubExecutor)));
-    let cfg_dir = tempfile::tempdir().expect("cfg");
-    let cfg = ConfigApi::open(cfg_dir.path(), hub.clone(), actions.clone()).expect("config");
-    // Keep the config directory alive for the test by leaking it into the router's lifetime.
-    std::mem::forget(cfg_dir);
-    let state = AppState::new(
-        hub,
-        Supervisor::new(),
-        Arc::new(LocalAuth::with_token(TOKEN.into())),
-        LogRing::default(),
-    )
-    .with_config(cfg)
-    .with_actions(actions);
-    let local = server::local_router(state.clone(), dir.path().to_path_buf(), PORT);
-    let lan = server::lan_router(state, dir.path().to_path_buf());
-    (local, lan, dir)
+/// Every `.route("..")`, `.nest("..")` and `.nest_service("..")` literal in the router source files, with how many
+/// times it appears. `BTreeMap` keeps the failure output stable.
+const SOURCE_ROUTES: &[(&str, &[(&str, usize)])] = &[
+    (
+        // Local router and Wi-Fi router. `/ws` and `/healthz` appear once for each; `/` once for each.
+        "src/server.rs",
+        &[
+            ("/", 2),
+            ("/ws", 2),
+            ("/healthz", 2),
+            ("/asset/{id}", 1),
+            ("/api", 1),
+            ("/panel", 2),
+            ("/editor", 1),
+            ("/diagnostics", 1),
+            ("/config/{*section}", 1),
+            ("/onboarding/status", 1),
+            ("/onboarding/install-app", 1),
+            ("/session", 1),
+            ("/pair/claim", 1),
+        ],
+    ),
+    (
+        // Local `/api` only (merged into the nested router behind `require_auth`).
+        "src/pairing/http.rs",
+        &[
+            ("/devices", 1),
+            ("/devices/{id}/rename", 1),
+            ("/devices/{id}/block", 1),
+            ("/devices/{id}/revoke", 1),
+            ("/devices/{id}/layout", 1),
+            ("/pairing/start", 1),
+            ("/pairing/status", 1),
+            ("/pairing/cancel", 1),
+            ("/wifi", 1),
+        ],
+    ),
+    ("src/usb/router.rs", &[("/ws", 1), ("/asset/{id}", 1)]),
+];
+
+fn declared(source: &str) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    for marker in [".route(", ".nest_service(", ".nest("] {
+        let mut rest = source;
+        while let Some(i) = rest.find(marker) {
+            rest = &rest[i + marker.len()..];
+            let lit = rest.trim_start();
+            if let Some(body) = lit.strip_prefix('"') {
+                if let Some(end) = body.find('"') {
+                    *out.entry(body[..end].to_owned()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    out
 }
 
-async fn status(app: &Router, method: &str, path: &str, host: &str) -> StatusCode {
-    let method = Method::from_bytes(method.as_bytes()).expect("method");
-    let req = Request::builder()
-        .method(method)
+#[test]
+fn table_covers_every_route_declared_in_source() {
+    for (file, expected) in SOURCE_ROUTES {
+        let path = format!("{}/{file}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        // Test modules inside the file are not routers.
+        let text = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let want: BTreeMap<String, usize> = expected
+            .iter()
+            .map(|(p, n)| ((*p).to_owned(), *n))
+            .collect();
+        assert_eq!(
+            declared(text),
+            want,
+            "{file} declares routes that tests/routes.rs does not know. Update SOURCE_ROUTES and TABLE, and \
+             document the route's auth in SECURITY.md."
+        );
+    }
+}
+
+fn usb() -> Router {
+    let keys = Arc::new(DeviceKeys::new());
+    assert!(keys.trust("serial", usb_support::KEY));
+    let assets = Arc::new(AssetStore::default());
+    usb_router_with_assets(keys, echo_handler(), Some(assets))
+}
+
+async fn status(app: &Router, method: &str, path: &str, host: &str, body: bool) -> u16 {
+    let mut b = Request::builder()
+        .method(Method::from_bytes(method.as_bytes()).expect("method"))
         .uri(path)
-        .header(header::HOST, host)
-        .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from("{}"))
+        .header("host", host);
+    if body {
+        b = b.header("content-type", "application/json");
+    }
+    let req = b
+        .body(if body {
+            Body::from("{}")
+        } else {
+            Body::empty()
+        })
         .expect("req");
-    app.clone().oneshot(req).await.expect("response").status()
+    app.clone()
+        .oneshot(req)
+        .await
+        .expect("response")
+        .status()
+        .as_u16()
 }
 
-/// Exposed means the router has a handler: anything but the router's own 404 or 405.
-fn exposed(s: StatusCode) -> bool {
-    s != StatusCode::NOT_FOUND && s != StatusCode::METHOD_NOT_ALLOWED
+/// A router answering with its own 404 or 405 means the route is absent.
+fn normalize(s: u16) -> Expect {
+    (s != 404 && s != 405).then_some(s)
+}
+
+fn lan_with_panel(r: &Rig) {
+    r.pairing
+        .update_wifi(|w| w.browser_panel = true)
+        .expect("browser panel on");
 }
 
 #[tokio::test]
 async fn each_listener_exposes_exactly_its_routes() {
-    let (local, lan, _dir) = routers();
-    for (method, path, on_local, on_lan) in TABLE {
-        let s = status(&local, method, path, &format!("127.0.0.1:{PORT}")).await;
-        assert_eq!(exposed(s), *on_local, "local {method} {path} -> {s}");
-        let s = status(&lan, method, path, &format!("192.168.1.5:{LAN_PORT}")).await;
-        assert_eq!(exposed(s), *on_lan, "lan {method} {path} -> {s}");
+    let r = rig(false);
+    lan_with_panel(&r);
+    let usb = usb();
+    for (method, path, local, usb_want, lan) in TABLE {
+        let got = normalize(status(&r.local, method, path, LOCAL_HOST, true).await);
+        // /asset/<id> on local answers 404 for an unknown id: indistinguishable from absent here, so compare it
+        // through `tests/assets_http.rs` and treat 404 as "present" for this one row.
+        let got = if *path == "/asset/art-00ff" && local.is_some() {
+            Some(404)
+        } else {
+            got
+        };
+        assert_eq!(got, *local, "local {method} {path}");
+        let got = normalize(status(&usb, method, path, "x", true).await);
+        assert_eq!(got, *usb_want, "usb {method} {path}");
+        let got = normalize(status(&r.lan, method, path, LAN_HOST, true).await);
+        assert_eq!(got, *lan, "wifi {method} {path}");
     }
 }
 
 #[tokio::test]
-async fn lan_listener_has_no_api_even_with_a_valid_token() {
-    let (_local, lan, _dir) = routers();
-    for path in ["/api/session", "/api/diagnostics", "/api/config/settings"] {
-        let s = status(&lan, "GET", path, "192.168.1.5:47601").await;
-        assert_eq!(s, StatusCode::NOT_FOUND, "{path}");
+async fn the_wifi_panel_exists_only_while_the_browser_panel_is_on() {
+    let r = rig(false);
+    for p in ["/", "/panel/", "/panel/index.html"] {
+        assert_eq!(
+            status(&r.lan, "GET", p, LAN_HOST, false).await,
+            404,
+            "off: {p}"
+        );
+    }
+    lan_with_panel(&r);
+    assert_eq!(status(&r.lan, "GET", "/panel/", LAN_HOST, false).await, 200);
+    r.pairing.update_wifi(|w| w.browser_panel = false).unwrap();
+    assert_eq!(status(&r.lan, "GET", "/panel/", LAN_HOST, false).await, 404);
+}
+
+#[tokio::test]
+async fn the_wifi_listener_answers_nothing_to_a_foreign_host() {
+    let r = rig(false);
+    lan_with_panel(&r);
+    for (method, path, ..) in TABLE {
+        let s = status(&r.lan, method, path, "evil.example:47601", true).await;
+        assert_eq!(s, 403, "{method} {path}");
+    }
+}
+
+#[tokio::test]
+async fn the_wifi_api_surface_is_independent_of_local_credentials() {
+    // A valid local token on the Wi-Fi listener opens nothing.
+    let r = rig(false);
+    lan_with_panel(&r);
+    for (method, path, local, _, lan) in TABLE {
+        if local.is_some() && lan.is_none() && path.starts_with("/api") {
+            let s = call(
+                &r.lan,
+                method,
+                path,
+                LAN_HOST,
+                &[("authorization", "Bearer test-token")],
+                None,
+                "192.168.1.9",
+            )
+            .await
+            .status;
+            assert_eq!(s, StatusCode::NOT_FOUND, "wifi {method} {path}");
+        }
     }
 }
 
 #[tokio::test]
 async fn editor_is_local_only_when_built() {
-    let dir = tempfile::tempdir().expect("dir");
-    std::fs::write(dir.path().join("index.html"), "<html></html>").expect("index");
+    let r = rig(false);
     let editor = tempfile::tempdir().expect("editor");
     std::fs::write(editor.path().join("index.html"), "editor").expect("index");
-    let hub = Arc::new(Hub::new());
-    let actions = Arc::new(Actions::new(Arc::new(StubExecutor)));
-    let cfg_dir = tempfile::tempdir().expect("cfg");
-    let cfg = ConfigApi::open(cfg_dir.path(), hub.clone(), actions.clone()).expect("config");
-    let state = AppState::new(
-        hub,
-        Supervisor::new(),
-        Arc::new(LocalAuth::with_token(TOKEN.into())),
-        LogRing::default(),
-    )
-    .with_config(cfg)
-    .with_actions(actions);
-    let local = server::local_router_with_editor(
-        state.clone(),
-        dir.path().to_path_buf(),
+    let local = rustydeck_agent::server::local_router_with_editor(
+        r.state.clone(),
+        r.panel.path().to_path_buf(),
         Some(editor.path().to_path_buf()),
-        PORT,
+        pairing_support::LOCAL_PORT,
     );
-    let lan = server::lan_router(state, dir.path().to_path_buf());
-    let local_host = format!("127.0.0.1:{PORT}");
-    let lan_host = format!("192.168.1.5:{LAN_PORT}");
-    assert!(exposed(
-        status(&local, "GET", "/editor/", &local_host).await
-    ));
     assert_eq!(
-        status(&local, "GET", "/", &local_host).await,
-        StatusCode::TEMPORARY_REDIRECT
+        status(&local, "GET", "/editor/", LOCAL_HOST, false).await,
+        200
     );
-    for path in [
-        "/editor/",
-        "/editor/index.html",
-        "/api/session",
-        "/api/config/settings",
-    ] {
-        let s = status(&lan, "GET", path, &lan_host).await;
-        assert_eq!(s, StatusCode::NOT_FOUND, "lan {path}");
+    assert_eq!(status(&local, "GET", "/", LOCAL_HOST, false).await, 307);
+    lan_with_panel(&r);
+    for p in ["/editor/", "/editor/index.html"] {
+        assert_eq!(
+            status(&r.lan, "GET", p, LAN_HOST, false).await,
+            404,
+            "wifi {p}"
+        );
+        assert_eq!(status(&usb(), "GET", p, "x", false).await, 404, "usb {p}");
     }
 }

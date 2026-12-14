@@ -3,8 +3,9 @@
 //! - [`local_router`]: loopback only. Host and Origin are pinned (DNS rebinding, CSRF); `/api/*` needs the local
 //!   session cookie or the bearer token. Serves the panel at `/panel/`, the editor at `/editor/` and artwork at
 //!   `/asset/<id>` (also on the USB listener, never on the Wi-Fi one).
-//! - [`lan_router`]: the browser-on-Wi-Fi listener. Panel and `/ws` only. No `/api`, so the editor can never be
-//!   reached from the network. Device auth for this listener arrives with pairing (M5).
+//! - [`lan_router`]: the Wi-Fi listener (HTTPS, served by `wifi`). `/ws` for paired devices only (device token or
+//!   browser cookie), `POST /pair/claim`, `/healthz`, and the panel at `/panel/` while the browser panel is on. No
+//!   `/api`, so the editor can never be reached from the network. Host header is pinned to this PC's addresses.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -29,8 +30,11 @@ use crate::config_api::{ApiError, ConfigApi, Section};
 use crate::hub::{Hub, Session};
 use crate::logging::LogRing;
 use crate::onboarding::{self, Onboarding};
+use crate::pairing::store::Authed;
+use crate::pairing::{self, Pairing};
 use crate::platform::AssetStore;
 use crate::supervisor::Supervisor;
+use crate::wifi::WifiService;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -47,8 +51,20 @@ pub struct AppState {
     pub assets: Arc<AssetStore>,
     /// First-run helpers behind `/api/onboarding/*` (local listener only). `None` answers 503.
     pub onboarding: Option<Arc<Onboarding>>,
-    /// Set by the router constructors: whether `act` on this listener comes from an authenticated device.
-    trusted: bool,
+    /// Paired devices and one-time codes (the Wi-Fi listener and `/api/devices`). `None` answers 503 or 401.
+    pub pairing: Option<Arc<Pairing>>,
+    /// Runtime control of the Wi-Fi listener (`/api/wifi`).
+    pub wifi: Option<Arc<WifiService>>,
+}
+
+/// What a session may do. Every session that reaches the hub is authenticated; browsers lack dangerous actions.
+#[derive(Debug, Clone, Copy)]
+struct Access {
+    dangerous: bool,
+}
+
+impl Access {
+    const FULL: Self = Self { dangerous: true };
 }
 
 impl AppState {
@@ -65,7 +81,8 @@ impl AppState {
             actions: Arc::new(Actions::new(Arc::new(StubExecutor))),
             assets: Arc::new(AssetStore::default()),
             onboarding: None,
-            trusted: false,
+            pairing: None,
+            wifi: None,
         }
     }
 
@@ -94,6 +111,18 @@ impl AppState {
     }
 
     #[must_use]
+    pub fn with_pairing(mut self, pairing: Arc<Pairing>) -> Self {
+        self.pairing = Some(pairing);
+        self
+    }
+
+    #[must_use]
+    pub fn with_wifi(mut self, wifi: Arc<WifiService>) -> Self {
+        self.wifi = Some(wifi);
+        self
+    }
+
+    #[must_use]
     pub fn with_actions(mut self, actions: Arc<Actions>) -> Self {
         self.actions = actions;
         self
@@ -113,13 +142,12 @@ fn has_index(dir: &std::path::Path) -> bool {
 /// Like [`local_router`], and serves the built editor at `/editor/` when `editor_dir` has an `index.html`. The root
 /// path then redirects to the editor, else to the panel.
 pub fn local_router_with_editor(
-    mut state: AppState,
+    state: AppState,
     panel_dir: PathBuf,
     editor_dir: Option<PathBuf>,
     port: u16,
 ) -> Router {
     // Loopback is the machine owner; Host and Origin are pinned below.
-    state.trusted = true;
     let api = Router::new()
         .route("/diagnostics", get(diagnostics))
         .route(
@@ -133,6 +161,7 @@ pub fn local_router_with_editor(
             "/onboarding/install-app",
             post(onboarding::install_app).layer(DefaultBodyLimit::max(onboarding::MAX_BODY)),
         )
+        .merge(pairing::http::local_routes())
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
         // Session bootstrap takes no cookie: GET reports whether there is one, POST trades the token for it.
         .route("/session", post(login).get(session_info));
@@ -144,7 +173,7 @@ pub fn local_router_with_editor(
     };
     let mut app = Router::new()
         .route("/", get(move || async move { Redirect::temporary(home) }))
-        .route("/ws", get(ws_handler))
+        .route("/ws", get(ws_local))
         .route("/healthz", get(|| async { "ok" }))
         .route("/asset/{id}", get(asset))
         .nest("/api", api)
@@ -168,22 +197,79 @@ async fn asset(State(st): State<AppState>, Path(id): Path<String>) -> Response {
     st.assets.response(&id)
 }
 
-/// Router for the Wi-Fi browser listener. Panel and WebSocket only.
-pub fn lan_router(mut state: AppState, panel_dir: PathBuf) -> Router {
-    // No device auth yet (pairing, M5): `act` is refused on this listener.
-    state.trusted = false;
-    Router::new()
+/// Router for the Wi-Fi listener (served over TLS by [`crate::wifi`]). Its own auth layers: the Host header must be
+/// one of this PC's addresses or names; `/ws` needs a device token or the browser cookie; `/pair/claim` needs a
+/// one-time code; the panel is served only while the browser panel is switched on. Nothing else exists here.
+pub fn lan_router(state: AppState, panel_dir: PathBuf) -> Router {
+    let ws = Router::new()
+        .route("/ws", get(lan_ws))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            pairing::http::device_auth,
+        ));
+    let claim = Router::new()
+        .route("/pair/claim", post(pairing::http::claim))
+        .layer(DefaultBodyLimit::max(pairing::http::MAX_BODY));
+    let panel = Router::new()
         .route("/", get(|| async { Redirect::temporary("/panel/") }))
-        .route("/ws", get(ws_handler))
-        .route("/healthz", get(|| async { "ok" }))
         .nest_service(
             "/panel",
             ServeDir::new(panel_dir).append_index_html_on_directories(true),
         )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            browser_panel_gate,
+        ));
+    Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .merge(ws)
+        .merge(claim)
+        .merge(panel)
+        .layer(middleware::from_fn(lan_headers))
         .layer(middleware::from_fn(origin_guard))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            lan_host_guard,
+        ))
         .with_state(state)
 }
 
+/// DNS rebinding on the Wi-Fi listener: `Host` must be one of this PC's own addresses or names.
+async fn lan_host_guard(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    let ok = match (&st.pairing, header_str(req.headers(), header::HOST)) {
+        (Some(p), Some(h)) => p.hosts.allows(h),
+        _ => false,
+    };
+    if ok {
+        next.run(req).await
+    } else {
+        StatusCode::FORBIDDEN.into_response()
+    }
+}
+
+/// The panel is a browser feature and off by default: while it is off the paths do not exist.
+async fn browser_panel_gate(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    if st.pairing.as_ref().is_some_and(|p| p.browser_panel()) {
+        next.run(req).await
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
+async fn lan_headers(req: Request, next: Next) -> Response {
+    let mut res = next.run(req).await;
+    let h = res.headers_mut();
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    res
+}
 fn header_str(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
     headers.get(name).and_then(|v| v.to_str().ok())
 }
@@ -378,9 +464,63 @@ async fn diagnostics(State(st): State<AppState>) -> Json<serde_json::Value> {
     }))
 }
 
-async fn ws_handler(State(st): State<AppState>, ws: WebSocketUpgrade) -> Response {
-    ws.max_frame_size(256 * 1024)
-        .on_upgrade(move |socket| run_session(socket, st))
+const MAX_FRAME: usize = 256 * 1024;
+
+/// `/ws` on the loopback listener (editor preview, PC-side panel).
+async fn ws_local(State(st): State<AppState>, ws: WebSocketUpgrade) -> Response {
+    ws.max_frame_size(MAX_FRAME)
+        .on_upgrade(move |socket| run_session(socket, st, Access::FULL))
+}
+
+/// `/ws` on the Wi-Fi listener. `device_auth` has already put the [`Authed`] device in the request.
+async fn lan_ws(
+    State(st): State<AppState>,
+    axum::Extension(auth): axum::Extension<Authed>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let Some(p) = st.pairing.clone() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    ws.max_frame_size(MAX_FRAME)
+        .on_upgrade(move |socket| run_lan_session(socket, st, p, auth))
+}
+
+/// A paired device's session. Revoking, blocking or turning Wi-Fi off cancels it: the client gets `bye` `revoked`.
+async fn run_lan_session(mut socket: WebSocket, st: AppState, p: Arc<Pairing>, auth: Authed) {
+    let Some(guard) = p.register(&auth) else {
+        let _ = socket.send(Message::Close(None)).await;
+        return;
+    };
+    let access = Access {
+        dangerous: auth.kind.may_run_dangerous(),
+    };
+    let session = st.hub.open_session();
+    let cancel = guard.cancelled();
+    let revoked = {
+        let run = run_session_loop(&mut socket, &st, &session, access);
+        tokio::select! {
+            () = run => false,
+            () = cancel.cancelled() => true,
+        }
+    };
+    if revoked {
+        let _ = send(
+            &mut socket,
+            &ServerMsg::Bye {
+                reason: "revoked".into(),
+            },
+        )
+        .await;
+        let _ = socket.send(Message::Close(None)).await;
+        // Finish the close handshake: dropping a socket with unread data resets the connection and can eat `bye`.
+        let _ = tokio::time::timeout(Duration::from_secs(1), async {
+            while let Some(Ok(_)) = socket.recv().await {}
+        })
+        .await;
+    }
+    st.actions.forget_session(session.id());
+    drop(session);
+    drop(guard);
 }
 
 fn now_ms() -> u64 {
@@ -401,21 +541,25 @@ async fn send(socket: &mut WebSocket, msg: &ServerMsg) -> bool {
 
 /// Session handler for the USB listener. The USB router has already checked the device key and the pinned
 /// certificate, so ct is trusted here.
-pub fn usb_session_handler(mut state: AppState) -> crate::usb::SessionHandler {
-    state.trusted = true;
+pub fn usb_session_handler(state: AppState) -> crate::usb::SessionHandler {
     Arc::new(move |socket| {
         let st = state.clone();
-        Box::pin(run_session(socket, st))
+        Box::pin(run_session(socket, st, Access::FULL))
     })
 }
 
-async fn run_session(mut socket: WebSocket, st: AppState) {
+async fn run_session(mut socket: WebSocket, st: AppState, access: Access) {
     let session = st.hub.open_session();
-    run_session_loop(&mut socket, &st, &session).await;
+    run_session_loop(&mut socket, &st, &session, access).await;
     st.actions.forget_session(session.id());
 }
 
-async fn run_session_loop(socket: &mut WebSocket, st: &AppState, session: &Session) {
+async fn run_session_loop(
+    socket: &mut WebSocket,
+    st: &AppState,
+    session: &Session,
+    access: Access,
+) {
     let mut ping = tokio::time::interval(Duration::from_secs(15));
     loop {
         tokio::select! {
@@ -435,14 +579,20 @@ async fn run_session_loop(socket: &mut WebSocket, st: &AppState, session: &Sessi
                     tracing::debug!("ignoring unparseable client message");
                     continue;
                 };
-                if !handle(socket, st, session, cmsg).await { return; }
+                if !handle(socket, st, session, access, cmsg).await { return; }
             }
         }
     }
 }
 
 /// Returns `false` when the connection should close.
-async fn handle(socket: &mut WebSocket, st: &AppState, session: &Session, msg: ClientMsg) -> bool {
+async fn handle(
+    socket: &mut WebSocket,
+    st: &AppState,
+    session: &Session,
+    access: Access,
+    msg: ClientMsg,
+) -> bool {
     match msg {
         ClientMsg::Hello { proto, .. } => {
             if proto != PROTO {
@@ -486,7 +636,8 @@ async fn handle(socket: &mut WebSocket, st: &AppState, session: &Session, msg: C
         ClientMsg::Act { req, action, args } => {
             let caller = Caller {
                 session: session.id(),
-                trusted: st.trusted,
+                trusted: true,
+                dangerous: access.dangerous,
             };
             let reply = match st
                 .actions

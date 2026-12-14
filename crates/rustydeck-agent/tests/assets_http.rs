@@ -15,6 +15,7 @@ use rustydeck_agent::supervisor::Supervisor;
 use rustydeck_agent::usb::{usb_router_with_assets, DeviceKeys, KEY_HEADER};
 use tower::ServiceExt;
 
+mod pairing_support;
 mod usb_support;
 use usb_support::{echo_handler, KEY};
 
@@ -65,7 +66,7 @@ async fn local_serves_artwork_and_lan_does_not() {
     let dir = tempfile::tempdir().unwrap();
     let st = state(assets);
     let local = server::local_router(st.clone(), dir.path().to_path_buf(), PORT);
-    let lan = server::lan_router(st, dir.path().to_path_buf());
+    let lan = pairing_support::rig(false).lan;
 
     let host = format!("127.0.0.1:{PORT}");
     let (s, h) = get(&local, &format!("/asset/{id}"), &host, None).await;

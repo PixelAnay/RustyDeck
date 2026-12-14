@@ -160,21 +160,3 @@ async fn diagnostics_has_health_and_no_token() {
     assert!(v["agent"].is_string() && v["tasks"].is_array() && v["topics"].is_array());
     assert!(!text.contains(TOKEN));
 }
-
-#[tokio::test]
-async fn lan_router_has_no_api() {
-    let state = AppState::new(
-        Arc::new(Hub::new()),
-        Supervisor::new(),
-        Arc::new(LocalAuth::with_token(TOKEN.into())),
-        LogRing::default(),
-    );
-    let app = server::lan_router(state, std::env::temp_dir());
-    let req = Request::builder()
-        .uri("/api/diagnostics")
-        .header(header::HOST, "192.168.1.5:7879")
-        .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
-        .body(Body::empty())
-        .expect("req");
-    assert_eq!(status(&app, req).await, StatusCode::NOT_FOUND);
-}

@@ -26,7 +26,7 @@ pub struct LocalAuth {
     sessions: Mutex<Vec<String>>,
 }
 
-fn random_hex(bytes: usize) -> Result<String, AuthError> {
+pub(crate) fn random_hex(bytes: usize) -> Result<String, AuthError> {
     use std::fmt::Write;
     let mut buf = vec![0_u8; bytes];
     getrandom::fill(&mut buf).map_err(|e| AuthError::Random(e.to_string()))?;
@@ -38,7 +38,7 @@ fn random_hex(bytes: usize) -> Result<String, AuthError> {
 }
 
 /// Compare without stopping at the first difference.
-fn ct_eq(a: &str, b: &str) -> bool {
+pub(crate) fn ct_eq(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     let mut diff = a.len() ^ b.len();
     for i in 0..a.len().max(b.len()) {

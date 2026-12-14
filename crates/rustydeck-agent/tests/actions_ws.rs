@@ -32,16 +32,12 @@ fn state() -> AppState {
     .with_actions(actions)
 }
 
-async fn serve(lan: bool) -> String {
+async fn serve() -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
     let addr = listener.local_addr().expect("addr");
-    let app = if lan {
-        server::lan_router(state(), std::env::temp_dir())
-    } else {
-        server::local_router(state(), std::env::temp_dir(), addr.port())
-    };
+    let app = server::local_router(state(), std::env::temp_dir(), addr.port());
     tokio::spawn(async move { axum::serve(listener, app).await });
     addr.to_string()
 }
@@ -83,7 +79,7 @@ async fn act(ws: &mut Ws, req: u64, action: &str, args: Value) -> Value {
 
 #[tokio::test]
 async fn local_session_runs_known_actions_and_refuses_the_rest() {
-    let addr = serve(false).await;
+    let addr = serve().await;
     let mut ws = connect(&addr).await;
     assert_eq!(act(&mut ws, 1, "t.safe", Value::Null).await["ok"], true);
     let r = act(&mut ws, 2, "format.c", Value::Null).await;
@@ -99,7 +95,7 @@ async fn local_session_runs_known_actions_and_refuses_the_rest() {
 
 #[tokio::test]
 async fn dangerous_action_runs_after_a_hold_and_only_once() {
-    let addr = serve(false).await;
+    let addr = serve().await;
     let mut ws = connect(&addr).await;
     let begin = act(&mut ws, 1, "hold.begin", json!({"action": "t.danger"})).await;
     assert_eq!(begin["ok"], true);
@@ -109,15 +105,4 @@ async fn dangerous_action_runs_after_a_hold_and_only_once() {
     assert_eq!(r["ok"], true, "{r}");
     let r = act(&mut ws, 3, "t.danger", json!({"nonce": nonce})).await;
     assert_eq!(r["error"]["code"], "not_allowed");
-}
-
-#[tokio::test]
-async fn lan_listener_refuses_actions_until_pairing_exists() {
-    let addr = serve(true).await;
-    let mut ws = connect(&addr).await;
-    let r = act(&mut ws, 1, "t.safe", Value::Null).await;
-    assert_eq!(
-        (&r["ok"], &r["error"]["code"]),
-        (&json!(false), &json!("not_allowed"))
-    );
 }

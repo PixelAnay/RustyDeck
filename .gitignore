@@ -17,3 +17,4 @@ target-emu/
 # Local reference notes about the original project; never published
 .research/
 phonebox-main/
+target-wifi/

@@ -16,7 +16,8 @@ use crate::actions::{self, Actions};
 use crate::hub::Hub;
 use crate::sources::default_layout;
 
-const FIXED: [&str; 5] = ["settings", "devices", "actions", "rules", "integrations"];
+/// `devices.toml` is not here on purpose: it holds token hashes and belongs to the pairing store (`/api/devices`).
+const FIXED: [&str; 4] = ["settings", "actions", "rules", "integrations"];
 const PUBLIC_SETTINGS: [&str; 4] = ["units", "clock24h", "language", "theme"];
 
 #[derive(Debug, thiserror::Error)]
