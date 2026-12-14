@@ -33,6 +33,10 @@ export class Session {
   /** Time (ms) of the last message heard before the connection dropped. Null until a drop happens. */
   readonly lastSeen: Writable<number | null> = writable<number | null>(null);
   readonly agent: Writable<{ agent: string; host: string } | null> = writable<{ agent: string; host: string } | null>(null);
+  /** Consecutive connection attempts that closed without ever opening. Reset when a socket opens. */
+  readonly openFailures: Writable<number> = writable<number>(0);
+  /** True after the agent said ye with reason evoked. The session stops reconnecting until estart(). */
+  readonly revoked: Writable<boolean> = writable<boolean>(false);
   /** Events from the agent (`evt`), newest last. Consumers read and clear. */
   onEvent: ((kind: string, data: unknown, seq: number) => void) | null = null;
 
@@ -46,6 +50,7 @@ export class Session {
   private watchdog: ReturnType<typeof setTimeout> | undefined;
   private lastMsgAt: number | null = null;
   private stopped = true;
+  private halted = false;
   private paused = false;
   private readonly graceMs: number;
   private readonly actTimeoutMs: number;
@@ -75,6 +80,25 @@ export class Session {
     for (const w of this.wants.values()) clearTimeout(w.timer);
     this.failPending('offline', 'Session stopped.');
     this.ws?.close();
+  }
+
+  /** Stops reconnecting and closes the socket, but keeps topics and subscribers so estart() can resume. */
+  halt(): void {
+    this.halted = true;
+    clearTimeout(this.reconnect);
+    this.ws?.close();
+  }
+
+  /** Resumes after halt() or a revoke, for example once the browser has been paired again. */
+  restart(): void {
+    this.halted = false;
+    this.delay = 500;
+    this.revoked.set(false);
+    this.openFailures.set(0);
+    if (this.stopped || this.ws) return;
+    clearTimeout(this.reconnect);
+    this.status.set('connecting');
+    this.open();
   }
 
   /** Subscribes to a topic (reference counted). Returns a release function. */
@@ -197,8 +221,11 @@ export class Session {
   private open(): void {
     const ws = this.opts.transport.open();
     this.ws = ws;
+    let opened = false;
     ws.onopen = () => {
       if (this.ws !== ws) return;
+      opened = true;
+      this.openFailures.set(0);
       this.delay = 500;
       this.store.resetPending();
       for (const w of this.wants.values()) w.sent = false;
@@ -221,6 +248,12 @@ export class Session {
       if (msg.t === 'welcome') this.agent.set({ agent: String(msg.agent), host: String(msg.host) });
       else if (msg.t === 'res') this.settle(msg);
       else if (msg.t === 'evt') this.onEvent?.(String(msg.kind), msg.data, Number(msg.seq));
+      else if (msg.t === 'bye') {
+        if (msg.reason === 'revoked') {
+          this.halted = true;
+          this.revoked.set(true);
+        }
+      }
       else this.store.handle(msg);
     };
     ws.onclose = () => {
@@ -231,7 +264,8 @@ export class Session {
       this.failPending('offline', 'Connection lost.');
       if (this.lastMsgAt !== null) this.lastSeen.set(this.lastMsgAt);
       this.status.set('offline');
-      if (this.stopped) return;
+      if (!opened) this.openFailures.update((n) => n + 1);
+      if (this.stopped || this.halted) return;
       this.reconnect = setTimeout(() => this.open(), this.delay);
       this.delay = Math.min(this.delay * 2, 10_000);
     };

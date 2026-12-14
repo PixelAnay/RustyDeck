@@ -6,6 +6,9 @@ export interface NativeBridge {
   connect(): void;
   send(json: string): void;
   close(): void;
+  /** Pairing bridge methods (bridge.ts). Optional here because tests and old shells may not have them. */
+  pcs?(): string;
+  forgetPc?(id: string): boolean;
 }
 
 declare global {

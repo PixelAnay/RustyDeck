@@ -11,14 +11,21 @@
   import Overview from './shell/Overview.svelte';
   import { createIdleReturn } from './shell/gesture';
   import { createHints } from './shell/hint';
+  import type { Access } from './pairing/access';
+  import PairingScreen from './pairing/PairingScreen.svelte';
+  import RemovedScreen from './pairing/RemovedScreen.svelte';
+  import { claimPairing, browserDeviceName } from './pairing/claim';
 
-  let { session, deps, demo = false, preview = false }: { session: Session; deps: PanelDeps; demo?: boolean; preview?: boolean } = $props();
+  let { session, deps, demo = false, preview = false, access = null }: { session: Session; deps: PanelDeps; demo?: boolean; preview?: boolean; access?: Access | null } = $props();
   const t = deps.i18n.t;
 
   const status = useStore(session.status);
   const lastSeen = useStore(session.lastSeen);
   const layoutTopic = useStore(session.topic<unknown>('layout'));
   const layout = $derived(normalizeLayout(layoutTopic.value.value, { keepHidden: preview }));
+
+  const gate = access ? useStore(access.view) : null;
+  const gateView = $derived(gate ? gate.value : { state: 'ok' as const });
 
   const hints = createHints();
   const hint = useStore(hints.current);
@@ -123,6 +130,11 @@
 
 <svelte:window onpointerdowncapture={() => idle.poke()} onkeydown={key} />
 
+{#if gateView.state === 'pair'}
+  <PairingScreen {t} reason={gateView.reason} claim={(code) => claimPairing(code, { deviceName: browserDeviceName() })} onpaired={() => access?.paired()} />
+{:else if gateView.state === 'removed'}
+  <RemovedScreen {t} pcName={gateView.pcName} />
+{:else}
 <div class="shell">
   {#if banner}
     <div class="banner" role="status"><Icon name="wifi-slash" size={20} /><span>{banner}</span></div>
@@ -142,6 +154,7 @@
     <div class="center" role="status">{emptyText}</div>
   {/if}
 </div>
+{/if}
 
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; position: relative; overflow: hidden; }

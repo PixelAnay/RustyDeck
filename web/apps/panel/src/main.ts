@@ -12,6 +12,9 @@ import { createPanelI18n } from './i18n';
 import { Session } from './store/session';
 import { pickTransport } from './transport';
 import type { PanelDeps } from './widgets/context';
+import { createAccess } from './pairing/access';
+import { agentReachable } from './pairing/claim';
+import { createWakeLock } from './wakelock';
 
 function bootProblem(): string | null {
   const missing: string[] = [];
@@ -49,7 +52,18 @@ async function boot(): Promise<void> {
     openSetup: () => {},
     attention: () => {}
   };
-  mount(App, { target: root, props: { session, deps, demo, preview: transport.kind === 'preview' } });
+  // Pairing and the wake lock only apply to a real browser talking to its own agent. The Android shell keeps its own
+  // pairing and screen-on handling, and ?agent= points at another origin the cookie could not be used on.
+  const browserPanel = transport.kind === 'browser' && !window.RustyDeckNative && !params.has('agent');
+  const access = createAccess({
+    session,
+    kind: transport.kind,
+    browserPairing: browserPanel,
+    probe: () => agentReachable(),
+    native: window.RustyDeckNative ?? null
+  });
+  if (browserPanel && !params.has('preview')) createWakeLock().start();
+  mount(App, { target: root, props: { session, deps, demo, preview: transport.kind === 'preview', access } });
   session.start();
 }
 

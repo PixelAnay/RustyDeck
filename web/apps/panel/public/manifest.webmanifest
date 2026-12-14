@@ -1,0 +1,11 @@
+{
+  "name": "RustyDeck",
+  "short_name": "RustyDeck",
+  "description": "Desk panel for your computer",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#111214",
+  "theme_color": "#111214"
+}

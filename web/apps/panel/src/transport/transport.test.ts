@@ -39,6 +39,28 @@ describe('transport choice', () => {
   });
 });
 
+describe('transport choice with the native bridge', () => {
+  const native = { connect() {}, send() {}, close() {} };
+  const win = (search: string) => ({ location: { search, protocol: 'https:', host: 'pc.local:47601', origin: 'https://pc.local:47601' }, RustyDeckNative: native, addEventListener() {}, parent: null }) as unknown as Window;
+  it('keeps the Android transport whatever the address says, so the shell never uses the cookie path', async () => {
+    for (const search of ['', '?agent=wss://evil.example/ws', '?preview', '?demo']) {
+      const picked = await pickTransport(win(search));
+      expect(picked.transport.kind, search).toBe('android');
+      expect(picked.demo).toBe(false);
+    }
+  });
+  it('opens the native relay and never a WebSocket', async () => {
+    const ctor = vi.fn();
+    vi.stubGlobal('WebSocket', ctor);
+    const w = win('');
+    (w as unknown as { __rdOpen?: unknown }).__rdOpen = undefined;
+    const picked = await pickTransport(w);
+    picked.transport.open();
+    vi.unstubAllGlobals();
+    expect(ctor).not.toHaveBeenCalled();
+  });
+});
+
 describe('native socket', () => {
   it('relays through the bridge and reports open, messages and close', () => {
     const bridge = { connect: vi.fn(), send: vi.fn(), close: vi.fn() };
