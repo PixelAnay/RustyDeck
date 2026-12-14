@@ -120,8 +120,7 @@ pub fn diagnostics_report(i: &DiagnosticsInput<'_>) -> String {
         let err = t
             .last_error
             .as_deref()
-            .map(|e| redact(e, i.home))
-            .unwrap_or_default();
+            .map_or_else(String::new, |e| redact(e, i.home));
         let _ = writeln!(
             s,
             "  {} {:?} restarts={} {}",

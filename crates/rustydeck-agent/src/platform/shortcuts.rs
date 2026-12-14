@@ -216,8 +216,7 @@ fn check_program(program: &str) -> Result<PathBuf, ActionError> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
+        .map_or_else(String::new, str::to_ascii_lowercase);
     if SCRIPT_EXTENSIONS.contains(&ext.as_str()) || (cfg!(windows) && ext != "exe") {
         return Err(invalid("options.program must be an .exe file"));
     }
