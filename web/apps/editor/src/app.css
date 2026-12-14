@@ -1,0 +1,201 @@
+/* Tokens come from DESIGN.md section 3. Components use tokens only. */
+:root,
+:root[data-theme='paper'] {
+  color-scheme: light;
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --border: #ddd9d2;
+  --border-strong: #8a867e;
+  --text: #1c1b19;
+  --text-muted: #5e5c57;
+  --accent: #b4531f;
+  --accent-contrast: #ffffff;
+  --ok: #2f7a4c;
+  --warn: #8a6a12;
+  --crit: #b3342a;
+  --shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+}
+:root[data-theme='graphite'] {
+  color-scheme: dark;
+  --bg: #111214;
+  --surface: #1a1b1e;
+  --surface-raised: #232428;
+  --border: #2e3034;
+  --border-strong: #6f6d68;
+  --text: #eceae6;
+  --text-muted: #9c9a94;
+  --accent: #e0763a;
+  --accent-contrast: #111214;
+  --ok: #5baf7a;
+  --warn: #d8b24a;
+  --crit: #e05a4f;
+  --shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+}
+:root[data-theme='black'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0c0c0d;
+  --surface-raised: #1a1b1e;
+  --border: #2e3034;
+  --border-strong: #6f6d68;
+  --text: #eceae6;
+  --text-muted: #9c9a94;
+  --accent: #e0763a;
+  --accent-contrast: #111214;
+  --ok: #5baf7a;
+  --warn: #d8b24a;
+  --crit: #e05a4f;
+  --shadow: 0 4px 16px rgb(0 0 0 / 0.7);
+}
+
+:root {
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-chip: 4px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* Every enabled control shows a pointer, disabled ones say so (DESIGN.md 14). */
+a[href],
+button,
+select,
+label[for],
+summary,
+[role='radio'],
+input[type='radio'] {
+  cursor: pointer;
+}
+button:disabled,
+[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+code,
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  font: inherit;
+  font-weight: 500;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  transition: background-color 80ms var(--ease), transform 80ms var(--ease);
+}
+.btn:hover {
+  background: var(--surface-raised);
+  border-color: var(--text-muted);
+}
+.btn:active {
+  transform: scale(0.97);
+  background: var(--border);
+}
+.btn:disabled {
+  color: var(--text-muted);
+  border-style: dashed;
+  background: transparent;
+  transform: none;
+}
+.btn-primary {
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.btn-primary:hover {
+  background: var(--accent);
+  border-color: var(--text);
+}
+.btn-primary:active {
+  background: var(--accent);
+  filter: brightness(0.9);
+}
+.btn-primary:disabled {
+  color: var(--text-muted);
+  background: transparent;
+  border-color: var(--border-strong);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

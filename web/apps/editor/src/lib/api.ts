@@ -1,0 +1,177 @@
+// Typed client for the agent's local editor API (BLUEPRINT.md 10.3, 11.4, 14.1).
+// The client takes a fetch function so tests and the demo mode can replace the network.
+
+export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface SessionInfo {
+  authenticated: boolean;
+  agentVersion: string;
+  /** True when the answer comes from the built-in demo agent, not a real one. */
+  demo: boolean;
+}
+
+/** A config section as the agent stores it: contents plus the revision they came from. */
+export interface Versioned<T> {
+  revision: string;
+  data: T;
+}
+
+export interface LayoutFile {
+  schema: number;
+  home?: string;
+  pages: { id: string; title: string }[];
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+/** The agent could not be reached (network failure or a gateway error from the dev proxy). */
+export class AgentUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AgentUnavailableError';
+  }
+}
+
+/** 401 or 403: there is no valid local session. */
+export class UnauthorizedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnauthorizedError';
+  }
+}
+
+/** 409: the file changed since the editor read it. `current` holds the agent's latest copy when sent. */
+export class RevisionConflictError<T = unknown> extends Error {
+  readonly current: Versioned<T> | null;
+  constructor(message: string, current: Versioned<T> | null) {
+    super(message);
+    this.name = 'RevisionConflictError';
+    this.current = current;
+  }
+}
+
+const SECTION_PATTERN = /^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*$/;
+
+export function isValidSection(section: string): boolean {
+  return SECTION_PATTERN.test(section);
+}
+
+/** Revisions go on the wire as a quoted entity tag, as If-Match expects. */
+export function toEtag(revision: string): string {
+  return `"${revision.replace(/"/g, '')}"`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseVersioned<T>(body: unknown): Versioned<T> | null {
+  if (!isRecord(body) || typeof body.revision !== 'string' || !('data' in body)) return null;
+  return { revision: body.revision, data: body.data as T };
+}
+
+function parseSession(body: unknown): SessionInfo | null {
+  if (!isRecord(body)) return null;
+  if (typeof body.authenticated !== 'boolean' || typeof body.agentVersion !== 'string') return null;
+  return { authenticated: body.authenticated, agentVersion: body.agentVersion, demo: body.demo === true };
+}
+
+export class ApiClient {
+  private readonly fetchFn: FetchFn;
+  private readonly base: string;
+
+  constructor(fetchFn: FetchFn, base = '') {
+    this.fetchFn = fetchFn;
+    this.base = base;
+  }
+
+  /** GET /api/session: who the agent thinks this browser is. */
+  async getSession(): Promise<SessionInfo> {
+    const body = await this.requestJson('GET', '/api/session');
+    const session = parseSession(body);
+    if (!session) throw new ApiError('Unreadable session response', 200);
+    if (!session.authenticated) throw new UnauthorizedError('Session is not authenticated');
+    return session;
+  }
+
+  /** POST /api/session: trades the one-time local token for the HttpOnly session cookie. */
+  async startSession(token: string): Promise<void> {
+    await this.requestJson('POST', '/api/session', { token });
+  }
+
+  async getConfig<T>(section: string): Promise<Versioned<T>> {
+    const body = await this.requestJson('GET', this.configPath(section));
+    const parsed = parseVersioned<T>(body);
+    if (!parsed) throw new ApiError('Unreadable config response', 200);
+    return parsed;
+  }
+
+  /**
+   * PUT /api/config/<section> with If-Match set to the revision the edit started from.
+   * A 409 raises RevisionConflictError; the caller reloads the section (BLUEPRINT.md 11.4).
+   */
+  async putConfig<T>(section: string, data: T, revision: string): Promise<Versioned<T>> {
+    const body = await this.requestJson('PUT', this.configPath(section), data, { 'If-Match': toEtag(revision) });
+    const parsed = parseVersioned<T>(body);
+    if (!parsed) throw new ApiError('Unreadable config response', 200);
+    return parsed;
+  }
+
+  private configPath(section: string): string {
+    if (!isValidSection(section)) throw new ApiError(`Invalid config section "${section}"`, 400);
+    return '/api/config/' + section.split('/').map(encodeURIComponent).join('/');
+  }
+
+  private async requestJson(
+    method: string,
+    path: string,
+    body?: unknown,
+    extraHeaders: Record<string, string> = {}
+  ): Promise<unknown> {
+    const headers: Record<string, string> = { Accept: 'application/json', ...extraHeaders };
+    const init: RequestInit = { method, headers, credentials: 'same-origin' };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(this.base + path, init);
+    } catch (error) {
+      throw new AgentUnavailableError(error instanceof Error ? error.message : 'Network error');
+    }
+
+    const parsed = await readBody(response);
+
+    if (response.ok) return parsed;
+    if (response.status === 401 || response.status === 403) {
+      throw new UnauthorizedError(`Agent answered ${response.status}`);
+    }
+    if (response.status === 409) {
+      throw new RevisionConflictError('Revision conflict', parseVersioned(parsed));
+    }
+    if (response.status === 502 || response.status === 503 || response.status === 504) {
+      throw new AgentUnavailableError(`Agent answered ${response.status}`);
+    }
+    throw new ApiError(`Agent answered ${response.status}`, response.status);
+  }
+}
+
+async function readBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (text === '') return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    // A non-JSON body (an HTML error page from a proxy) is treated as no body.
+    return null;
+  }
+}
