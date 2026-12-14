@@ -10,7 +10,9 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': { target: 'http://127.0.0.1:47600', changeOrigin: false },
-      '/ws': { target: 'ws://127.0.0.1:47600', ws: true }
+      '/ws': { target: 'ws://127.0.0.1:47600', ws: true },
+      // The live preview embeds the panel that the agent serves (BLUEPRINT.md 14.2).
+      '/panel': { target: 'http://127.0.0.1:47600', changeOrigin: false }
     }
   },
   test: { include: ['src/**/*.test.ts'] }

@@ -18,7 +18,25 @@ function json(status: number, body: unknown): Response {
 
 export function createMockAgent(): MockAgent {
   const store = new Map<string, Entry>();
-  store.set('layouts/default', { revision: 1, data: { schema: 1, home: 'home', pages: [] } });
+  // Demo layout: one page with two widgets, so the canvas has something to show. It sits under the demo banner.
+  store.set('layouts/default', {
+    revision: 1,
+    data: {
+      schema: 1,
+      home: 'home',
+      grid: { cols: 12, rows: 6 },
+      pages: [
+        {
+          id: 'home',
+          title: 'Home',
+          widgets: [
+            { id: 'clock', type: 'clock', at: { x: 0, y: 0, w: 4, h: 2 } },
+            { id: 'metric', type: 'metric', at: { x: 4, y: 0, w: 4, h: 3 }, options: { metric: 'sys.cpu.usage', style: 'gauge' } }
+          ]
+        }
+      ]
+    }
+  });
 
   const view = (entry: Entry) => ({ revision: `demo-${entry.revision}`, data: entry.data });
 

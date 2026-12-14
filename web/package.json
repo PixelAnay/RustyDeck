@@ -1,2 +1,2 @@
 { "name": "rustydeck-web", "private": true, "type": "module",
-  "scripts": { "check": "pnpm -r check", "test": "pnpm -r test", "build": "pnpm -r build" } }
+  "scripts": { "check": "pnpm -r check", "test": "pnpm -r test", "build": "pnpm -r build", "e2e": "pnpm -r e2e" } }
