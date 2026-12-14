@@ -1,4 +1,4 @@
-﻿# RustyDeck blueprint
+# RustyDeck blueprint
 
 The complete technical plan for RustyDeck: what we build, how it is structured, how the parts talk, how it stays secure
 and light, which features of the original PhoneBox we carry over, and the ordered TODO list.
@@ -1387,11 +1387,11 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M0.1 (learn) Install and verify toolchain on Windows: rustup (stable), Visual Studio Build Tools (C++ workload),
       Git, Node.js LTS, pnpm, VS Code with rust-analyzer and Svelte extensions. Done: `rustc -V`, `cargo -V`,
       `node -v`, `pnpm -v` print versions.
-- [ ] M0.2 (learn) `git init`, `.gitignore` (target, node_modules, phonebox-main, .env), `LICENSE` (MIT, decided),
+- [x] M0.2 (learn) `git init`, `.gitignore` (target, node_modules, phonebox-main, .env), `LICENSE` (MIT, decided),
       first commit with the three planning docs and `.research/`.
-- [ ] M0.3 (learn) Cargo workspace with `rustydeck-agent` printing its version; `rust-toolchain.toml`; release profile
+- [x] M0.3 (learn) Cargo workspace with `rustydeck-agent` printing its version; `rust-toolchain.toml`; release profile
       (LTO, strip, `panic = "abort"`, `codegen-units = 1`). Done: `cargo run -p rustydeck-agent` works.
-- [ ] M0.4 (learn) Workspace lints (clippy pedantic subset), `rustfmt.toml`. Done: `cargo clippy` clean.
+- [x] M0.4 (learn) Workspace lints (clippy pedantic subset), `rustfmt.toml`. Done: `cargo clippy` clean.
 - [ ] M0.5 (learn) pnpm workspace in `web/` with `packages/ui`, `packages/sdk`, `apps/panel`, `apps/editor`
       (Svelte 5 + Vite + TS strict). Done: both apps run with `pnpm dev`.
 - [ ] M0.6 Spike: build the panel with `target: chrome80` and run it in an Android emulator with an old WebView
@@ -1399,25 +1399,25 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
       finding and decide (Svelte 4 or SolidJS) with the owner.
 - [ ] M0.7 Syntax-level gate script (`tools/syntax-gate`) wired into `pnpm check`.
 - [ ] M0.8 GitHub Actions: rust (fmt, clippy, test on 3 OSes), web (check, test, build). Done: green on a PR.
-- [ ] M0.9 `docs/adr/0001-stack.md` summarizing section 21 decisions D-001 to D-010.
+- [x] M0.9 `docs/adr/0001-stack.md` summarizing section 21 decisions D-001 to D-010.
 
 ### M1. Agent core
 - [ ] M1.1 (learn) `rd-core` types: `TopicId`, `ActionId`, `Capability`, error enums, `Clock`.
 - [ ] M1.2 (learn) `rd-protocol`: all section 9 messages as serde types, round-trip tests, TS export into
       `web/packages/protocol`, JSON Schema export.
-- [ ] M1.3 (learn) `rd-hub`: topic registry, last value, merge-patch diffing, revisions, sessions with bounded queues.
+- [x] M1.3 (learn) `rd-hub`: topic registry, last value, merge-patch diffing, revisions, sessions with bounded queues.
       Tests: equal values send nothing; patch sequence reproduces the value; slow session gets a snap.
-- [ ] M1.4 Supervisor with restart policy and health records. Test: a panicking task restarts with backoff.
-- [ ] M1.5 Demand tracking with grace period and per-topic rate. Test: source starts on first sub, stops 10 s after last.
-- [ ] M1.6 (learn) `rd-server`: local router, `/ws` endpoint, hello/welcome/sub/snap/patch flow. Integration test
+- [x] M1.4 Supervisor with restart policy and health records. Test: a panicking task restarts with backoff.
+- [x] M1.5 Demand tracking with grace period and per-topic rate. Test: source starts on first sub, stops 10 s after last.
+- [x] M1.6 (learn) `rd-server`: local router, `/ws` endpoint, hello/welcome/sub/snap/patch flow. Integration test
       with a WebSocket client.
-- [ ] M1.7 `rd-sources-system`: `sys.cpu`, `sys.mem`, `sys.net`, `sys.disk` with `sysinfo`, history rings.
-- [ ] M1.8 Demo mode sources for all P0 topics.
-- [ ] M1.9 `rd-config`: settings and layout files, TOML load/save with `toml_edit`, schema version, atomic writes,
+- [x] M1.7 `rd-sources-system`: `sys.cpu`, `sys.mem`, `sys.net`, `sys.disk` with `sysinfo`, history rings.
+- [x] M1.8 Demo mode sources for all P0 topics.
+- [x] M1.9 `rd-config`: settings and layout files, TOML load/save with `toml_edit`, schema version, atomic writes,
       file watcher, revision checks. Tests for migrations and bad files.
-- [ ] M1.10 Local session token and editor auth (section 10.3). Tests: no cookie gives 401; wrong Origin gives 403;
+- [x] M1.10 Local session token and editor auth (section 10.3). Tests: no cookie gives 401; wrong Origin gives 403;
       wrong Host gives 403.
-- [ ] M1.11 Logging with rolling files and `Secret<T>`. Diagnostics endpoint (basic).
+- [x] M1.11 Logging with rolling files and `Secret<T>`. Diagnostics endpoint (basic).
 - [ ] M1.12 Measure agent idle memory and CPU on Windows; record in `docs/PERFORMANCE.md`.
 
 ### M2. Panel core
@@ -1437,21 +1437,21 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [ ] M2.13 antislop Delivery Gate for the panel.
 
 ### M3. Android shell and USB
-- [ ] M3.1 (learn) Android project: single Activity, WebView with `WebViewAssetLoader` serving the built panel.
-- [ ] M3.2 OkHttp WebSocket with leaf-pin TrustManager; `JsRelay` via WebMessagePort with fallback.
-- [ ] M3.3 `UsbKeyProvider` (DUMP-guarded), device key generation, pin storage.
-- [ ] M3.4 Agent `rd-net::adb`: track-devices over the adb host protocol, key exchange, reverse reconcile, quirk table.
+- [x] M3.1 (learn) Android project: single Activity, WebView with `WebViewAssetLoader` serving the built panel.
+- [x] M3.2 OkHttp WebSocket with leaf-pin TrustManager; `JsRelay` via WebMessagePort with fallback.
+- [x] M3.3 `UsbKeyProvider` (DUMP-guarded), device key generation, pin storage.
+- [x] M3.4 Agent `rd-net::adb`: track-devices over the adb host protocol, key exchange, reverse reconcile, quirk table.
       Tests with a fake adb server.
-- [ ] M3.5 Agent USB listener (TLS with rcgen cert, device key auth). Route exposure tests.
-- [ ] M3.6 Bridge v1 methods and `tools/check-bridge`.
-- [ ] M3.7 Keep screen on, immersive mode, orientation, volume keys paging.
-- [ ] M3.8 Renderer crash recovery and safe graphics fallback.
+- [x] M3.5 Agent USB listener (TLS with rcgen cert, device key auth). Route exposure tests.
+- [x] M3.6 Bridge v1 methods and `tools/check-bridge`.
+- [x] M3.7 Keep screen on, immersive mode, orientation, volume keys paging.
+- [x] M3.8 Renderer crash recovery and safe graphics fallback.
 - [ ] M3.9 Emulator smoke test (API 24) in CI.
 - [ ] M3.10 End-to-end on the owner's phone: plug in, panel shows live CPU. Measure APK size.
 
 ### M4. Editor v1 and onboarding
 - [ ] M4.1 (learn) Editor shell: routes, theme following the system, local session bootstrap.
-- [ ] M4.2 Config REST endpoints with revisions; editor data layer.
+- [x] M4.2 Config REST endpoints with revisions; editor data layer.
 - [ ] M4.3 Canvas with drag, resize, swap, keyboard operations; shared grid package.
 - [ ] M4.4 Live preview iframe with postMessage overrides and live data.
 - [ ] M4.5 Widget catalog from manifests with one search, categories and needs badges.
@@ -1475,7 +1475,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [ ] M5.8 Route exposure test table covering every route on every listener.
 
 ### M6. Actions and media
-- [ ] M6.1 Action registry, risk levels, rate limits, hold nonce for dangerous actions.
+- [x] M6.1 Action registry, risk levels, rate limits, hold nonce for dangerous actions.
 - [ ] M6.2 Windows media sessions (event-driven) and artwork assets; master volume.
 - [ ] M6.3 Shortcuts: launch, keys, text, macro, cycle, toggle, number input; editor screen with Test button.
 - [ ] M6.4 Windows audio mixer: devices, per-app sessions, defaults; `audio-mixer`, `microphone` widgets.
@@ -1568,6 +1568,10 @@ change if revised.
 | D-017 | MIT license | Owner decision; same as PhoneBox, simple for contributors |
 | D-018 | Android package id `com.projectfuel.rustydeck` | Owner decision; permanent once published |
 | D-019 | macOS deferred: Windows first, then Linux, macOS later | Owner decision; macOS-only TODO items (adapters, menu bar, dmg, notarization) wait until after Windows and Linux work |
+| D-020 | Action risk levels are `safe`, `confirm`, `dangerous`; dangerous needs a hold nonce (single use, 500 ms to 30 s) | Simpler than the four levels first drafted; the hold is enforced by the agent, not the phone |
+| D-021 | `--lan` opens a separate browser listener (port 47601) serving `/panel` and `/ws` only; `act` is refused there until pairing (M5) | Each listener has its own router; no `/api` is reachable from the network |
+| D-022 | USB listener authenticates the device key in the `X-RustyDeck-Key` header at the WebSocket upgrade, not in `hello` | The session loop reads `hello` itself; checking at upgrade rejects bad callers before any session exists |
+| D-023 | Log files rotate daily and keep 5 files | tracing-appender cannot rotate by size; revisit if size caps matter |
 
 ## 22. Risks and open questions
 

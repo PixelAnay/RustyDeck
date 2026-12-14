@@ -1,4 +1,4 @@
-﻿# AGENTS.md
+# AGENTS.md
 
 Read this file first. It is the handover document for every agent (human or AI) that works on RustyDeck.
 It tells you what the project is, where everything lives, how to work, and what state the work is in.
@@ -168,9 +168,9 @@ Status: none of these exist yet. Milestone M0 creates them.
 
 ## 10. Current status
 
-- **Phase:** M0 in progress (toolchain verified).
+- **Phase:** M0 to M3 largely built; panel (M2) in progress; no real-device testing yet.
 - **Current milestone:** M0 (Foundations).
-- **Next step:** M0.2, `git init`, `.gitignore`, MIT `LICENSE`, first commit.
+- **Next step:** finish M2, then M1.1, M1.2, M1.12, M0.6, M0.7, M3.9, M3.10, then M4.
 - **Decided:** MIT license; Android package id `com.projectfuel.rustydeck`; macOS deferred (Windows first, then
   Linux). See BLUEPRINT.md D-017 to D-019.
 - **Open questions for the owner:** none yet. Record them here when they appear.
@@ -179,6 +179,21 @@ Status: none of these exist yet. Milestone M0 creates them.
 
 Newest first. One entry per working session. Keep entries short.
 
+### Session 3: takeover, parallel build of M0 to M3 (agent side)
+- Owner switched the project to autonomous mode (section 3) and took over from an earlier session whose commits
+  (Rust workspace, panel, Android scaffold) were not in the log.
+- Done and committed: Rust workspace (rd-protocol, rd-config, rd-adb, rustydeck-agent), hub with patches and
+  revisions, supervisor, demand tracking, system and demo sources, local auth (token, Origin, Host), logging,
+  config REST API, action registry, USB TLS listener with device-key auth, editor shell, Android shell
+  (pinned OkHttp socket, JsRelay, UsbKeyProvider, Bridge v1, renderer recovery), CI workflows, ADRs, docs.
+- Verified: cargo test --workspace (about 115 tests), clippy -D warnings, fmt, editor tests, Android
+  ssembleDebug testDebugUnitTest lintDebug, and a live agent smoke run (health, 401 without auth, layout JSON).
+- NOT verified: anything on a real phone or emulator (TLS pin, USB key provider, adb against a real server),
+  and the GitHub workflows have never run.
+- Environment: JDK 17 at C:\Users\atech\tools\jdk17, Gradle 9.9.4 at C:\Users\atech\tools\gradle-9.9.4. For
+  Android builds set JAVA_HOME to the JDK and ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk.
+- Agent defaults: local 127.0.0.1:47600, LAN --lan 47601, USB random port behind db reverse.
+- Next: panel work (M2) lands, then M1.1/M1.2 (rd-core, TS export), M1.12, M0.6/M0.7, M3.9/M3.10, M4.3 onward.
 ### Session 2: M0.1 toolchain
 - Checked tools. Already present: rustup/rustc/cargo 1.99.1 (host x86_64-pc-windows-msvc), Visual Studio Community 2026
   with MSVC 14.51 and x64 linker, Git 2.50.1, Node v22.23.4, VS Code 1.149.1.
