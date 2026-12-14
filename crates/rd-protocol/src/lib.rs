@@ -1,28 +1,81 @@
 //! Wire protocol messages (BLUEPRINT section 9) and RFC 7386 merge patch helpers.
+//!
+//! Wire types derive `ts_rs::TS` (TypeScript) and `schemars::JsonSchema` (JSON Schema). ts-rs was
+//! chosen over specta because it needs no runtime registry: each type yields its declaration through
+//! `TS::decl()`, which `export` stitches into one file. 64-bit integers are annotated as `number`
+//! because every value on the wire (revisions, request ids, milliseconds) stays below 2^53.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use ts_rs::TS;
+
+pub mod export;
 
 pub const PROTO: u32 = 1;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Maximum size of one WebSocket text frame in bytes (BLUEPRINT 9.1).
+pub const MAX_FRAME: usize = 256 * 1024;
+
+/// One topic in a `sub` message.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 pub struct TopicSub {
     pub topic: String,
+    /// Minimum interval between updates in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | undefined", optional)]
     pub every: Option<u64>,
 }
 
+/// Screen description sent by the phone in `hello`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(optional_fields)]
+pub struct ScreenInfo {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dpr: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<String>,
+}
+
+/// Client description sent in `hello`. Every field is optional so older clients still parse.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(optional_fields)]
+pub struct ClientInfo {
+    /// `android`, `browser` or `editor`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<ScreenInfo>,
+}
+
 /// Messages sent by the client (phone or browser).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum ClientMsg {
     Hello {
         proto: u32,
         #[serde(default)]
-        client: Value,
+        client: ClientInfo,
+        /// Last event sequence number the client saw, for replay.
+        #[serde(default, rename = "lastEvt", skip_serializing_if = "Option::is_none")]
+        #[ts(type = "number | undefined", optional)]
+        last_evt: Option<u64>,
     },
     Sub {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(type = "number | undefined", optional)]
         req: Option<u64>,
         topics: Vec<TopicSub>,
     },
@@ -33,22 +86,28 @@ pub enum ClientMsg {
         topic: String,
     },
     Act {
+        #[ts(type = "number")]
         req: u64,
         action: String,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Value::is_null")]
+        #[ts(type = "unknown")]
+        #[schemars(with = "serde_json::Value")]
         args: Value,
     },
     Ack {
+        #[ts(type = "number")]
         seq: u64,
     },
     Bye {
-        #[serde(default)]
+        /// `revoked`, `shutdown` or `update`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(type = "string | undefined", optional)]
         reason: Option<String>,
     },
 }
 
 /// Messages sent by the agent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum ServerMsg {
     Welcome {
@@ -56,40 +115,67 @@ pub enum ServerMsg {
         agent: String,
         host: String,
         session: String,
+        /// Server time in milliseconds since the Unix epoch.
+        #[ts(type = "number")]
         time: u64,
         caps: Vec<String>,
     },
     Snap {
         topic: String,
+        #[ts(type = "number")]
         rev: u64,
+        #[ts(type = "unknown")]
+        #[schemars(with = "serde_json::Value")]
         data: Value,
     },
     Patch {
         topic: String,
+        #[ts(type = "number")]
         base: u64,
+        #[ts(type = "number")]
         rev: u64,
+        /// RFC 7386 merge patch.
+        #[ts(type = "unknown")]
+        #[schemars(with = "serde_json::Value")]
         data: Value,
     },
     Gone {
         topic: String,
+        /// `not_supported`, `needs_setup`, `error` or `permission`.
         reason: String,
     },
     Res {
+        #[ts(type = "number")]
         req: u64,
         ok: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(type = "ErrorBody | undefined", optional)]
         error: Option<ErrorBody>,
         /// Reply payload (for example the nonce of `hold.begin`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(type = "unknown", optional)]
+        #[schemars(with = "Option<serde_json::Value>")]
         data: Option<Value>,
+    },
+    /// Event with a monotonically increasing sequence number.
+    Evt {
+        #[ts(type = "number")]
+        seq: u64,
+        /// `notify`, `page`, `approval`, `reset` and others.
+        kind: String,
+        #[serde(default, skip_serializing_if = "Value::is_null")]
+        #[ts(type = "unknown")]
+        #[schemars(with = "serde_json::Value")]
+        data: Value,
     },
     Bye {
         reason: String,
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 pub struct ErrorBody {
+    /// `not_available`, `not_allowed`, `invalid_args`, `failed` and others.
     pub code: String,
     pub message: String,
 }

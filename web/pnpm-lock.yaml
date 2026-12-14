@@ -75,6 +75,12 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(happy-dom@20.14.6)(vite@8.4.2(@types/node@26.6.12))
 
+  packages/protocol:
+    devDependencies:
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
   packages/sdk:
     devDependencies:
       typescript:

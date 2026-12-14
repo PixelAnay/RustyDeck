@@ -1,0 +1,494 @@
+{
+  "$defs": {
+    "ClientInfo": {
+      "description": "Client description sent in `hello`. Every field is optional so older clients still parse.",
+      "properties": {
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "device": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "`android`, `browser` or `editor`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "locale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "screen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "webview": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ClientMsg": {
+      "description": "Messages sent by the client (phone or browser).",
+      "oneOf": [
+        {
+          "properties": {
+            "client": {
+              "$ref": "#/$defs/ClientInfo",
+              "default": {}
+            },
+            "lastEvt": {
+              "description": "Last event sequence number the client saw, for replay.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "proto": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "const": "hello",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "proto"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "req": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "t": {
+              "const": "sub",
+              "type": "string"
+            },
+            "topics": {
+              "items": {
+                "$ref": "#/$defs/TopicSub"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "t",
+            "topics"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "t": {
+              "const": "unsub",
+              "type": "string"
+            },
+            "topics": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "t",
+            "topics"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "t": {
+              "const": "resync",
+              "type": "string"
+            },
+            "topic": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "topic"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "action": {
+              "type": "string"
+            },
+            "args": true,
+            "req": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "const": "act",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "req",
+            "action"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "seq": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "const": "ack",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "seq"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "description": "`revoked`, `shutdown` or `update`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "t": {
+              "const": "bye",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ErrorBody": {
+      "properties": {
+        "code": {
+          "description": "`not_available`, `not_allowed`, `invalid_args`, `failed` and others.",
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "ScreenInfo": {
+      "description": "Screen description sent by the phone in `hello`.",
+      "properties": {
+        "dpr": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "h": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "orientation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "w": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ServerMsg": {
+      "description": "Messages sent by the agent.",
+      "oneOf": [
+        {
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "caps": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "host": {
+              "type": "string"
+            },
+            "proto": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "session": {
+              "type": "string"
+            },
+            "t": {
+              "const": "welcome",
+              "type": "string"
+            },
+            "time": {
+              "description": "Server time in milliseconds since the Unix epoch.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "t",
+            "proto",
+            "agent",
+            "host",
+            "session",
+            "time",
+            "caps"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": true,
+            "rev": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "const": "snap",
+              "type": "string"
+            },
+            "topic": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "topic",
+            "rev",
+            "data"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "base": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "data": {
+              "description": "RFC 7386 merge patch."
+            },
+            "rev": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "const": "patch",
+              "type": "string"
+            },
+            "topic": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "topic",
+            "base",
+            "rev",
+            "data"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "description": "`not_supported`, `needs_setup`, `error` or `permission`.",
+              "type": "string"
+            },
+            "t": {
+              "const": "gone",
+              "type": "string"
+            },
+            "topic": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "topic",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "description": "Reply payload (for example the nonce of `hold.begin`)."
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorBody"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "req": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "const": "res",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "req",
+            "ok"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Event with a monotonically increasing sequence number.",
+          "properties": {
+            "data": true,
+            "kind": {
+              "description": "`notify`, `page`, `approval`, `reset` and others.",
+              "type": "string"
+            },
+            "seq": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "const": "evt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "seq",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "t": {
+              "const": "bye",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "reason"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "TopicSub": {
+      "description": "One topic in a `sub` message.",
+      "properties": {
+        "every": {
+          "description": "Minimum interval between updates in milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "topic": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "topic"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/ClientMsg"
+    },
+    {
+      "$ref": "#/$defs/ServerMsg"
+    }
+  ],
+  "description": "Every WebSocket text frame is one ClientMsg (client to agent) or one ServerMsg (agent to client).",
+  "title": "RustyDeck wire protocol"
+}

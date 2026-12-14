@@ -1,0 +1,14 @@
+{
+  "name": "@rustydeck/protocol",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Wire protocol types generated from crates/rd-protocol. Regenerate with `cargo run -p rd-protocol --bin export`.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}
