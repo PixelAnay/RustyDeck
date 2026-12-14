@@ -14,12 +14,22 @@ use super::shortcuts::{self, ShortcutExecutor};
 use super::{MediaCmd, Platform, PlatformError};
 use crate::actions::{ActionError, ActionSpec, BoxFuture, Executor, Risk, StubExecutor};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PlatformAction {
     Media(MediaCmd),
     SetVolume(f32),
     /// `None` toggles.
     Mute(Option<bool>),
+    /// Per-app volume. The id comes from the `audio.devices` topic.
+    SessionLevel(String, f32),
+    SessionMute(String, Option<bool>),
+    DeviceLevel(String, f32),
+    DeviceMute(String, Option<bool>),
+    /// Make a device the default for its kind.
+    DefaultDevice(String),
+    /// The default input device.
+    MicLevel(f32),
+    MicMute(Option<bool>),
 }
 
 const BUILTIN: &[&str] = &[
@@ -32,6 +42,21 @@ const BUILTIN: &[&str] = &[
     "media.seek",
     "audio.master.set",
     "audio.master.mute",
+    "audio.session.set",
+    "audio.session.mute",
+    "audio.device.set",
+    "audio.device.mute",
+    "audio.default.set",
+    "mic.set",
+    "mic.mute",
+];
+
+/// Ids whose argument is a slider that sends many updates while it is dragged.
+const SLIDERS: &[&str] = &[
+    "audio.master.set",
+    "audio.session.set",
+    "audio.device.set",
+    "mic.set",
 ];
 
 /// The registry entry used for a built-in id that the config does not define.
@@ -40,13 +65,44 @@ pub fn builtin_spec(id: &str) -> Option<ActionSpec> {
     Some(ActionSpec {
         id: (*id).to_string(),
         label: None,
-        risk: Risk::Safe,
+        // Changing the default device moves all sound; the panel may ask for a tap.
+        risk: if *id == "audio.default.set" {
+            Risk::Confirm
+        } else {
+            Risk::Safe
+        },
         kind: "platform".into(),
         enabled: None,
-        // A volume slider sends many updates while it is dragged.
-        max_per_sec: (*id == "audio.master.set").then_some(20),
+        max_per_sec: SLIDERS.contains(id).then_some(20),
         options: Value::Null,
     })
+}
+
+/// A device or session id the phone read from the `audio.devices` topic.
+fn target_id(args: &Value) -> Result<String, ActionError> {
+    args.get("id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty() && s.len() <= 512 && !s.contains(char::from(0)))
+        .map(str::to_owned)
+        .ok_or_else(|| ActionError::InvalidArgs("args.id must be an id from audio.devices".into()))
+}
+
+fn percent_arg(args: &Value) -> Result<f32, ActionError> {
+    number(args, &["value", "volume"])
+        .map(level_from_percent)
+        .ok_or_else(|| {
+            ActionError::InvalidArgs("args.value must be a percent from 0 to 100".into())
+        })
+}
+
+fn mute_arg(args: &Value) -> Result<Option<bool>, ActionError> {
+    match args.get("value") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(ActionError::InvalidArgs(
+            "args.value must be true or false".into(),
+        )),
+    }
 }
 
 fn number(args: &Value, keys: &[&str]) -> Option<f64> {
@@ -81,6 +137,18 @@ pub fn parse_action(id: &str, args: &Value) -> Option<Result<PlatformAction, Act
             Some(Value::Bool(b)) => Ok(Mute(Some(*b))),
             Some(_) => Err(invalid("args.value must be true or false")),
         },
+        "audio.session.set" => target_id(args)
+            .and_then(|id| percent_arg(args).map(|l| PlatformAction::SessionLevel(id, l))),
+        "audio.session.mute" => target_id(args)
+            .and_then(|id| mute_arg(args).map(|m| PlatformAction::SessionMute(id, m))),
+        "audio.device.set" => target_id(args)
+            .and_then(|id| percent_arg(args).map(|l| PlatformAction::DeviceLevel(id, l))),
+        "audio.device.mute" => {
+            target_id(args).and_then(|id| mute_arg(args).map(|m| PlatformAction::DeviceMute(id, m)))
+        }
+        "audio.default.set" => target_id(args).map(PlatformAction::DefaultDevice),
+        "mic.set" => percent_arg(args).map(PlatformAction::MicLevel),
+        "mic.mute" => mute_arg(args).map(PlatformAction::MicMute),
         _ => return None,
     })
 }
@@ -103,6 +171,15 @@ pub struct PlatformExecutor {
 }
 
 impl PlatformExecutor {
+    /// Publish the state of `cycle`, `toggle` and `number` actions as the `actions.state` topic.
+    #[must_use]
+    pub fn with_hub(self, hub: Arc<crate::hub::Hub>) -> Self {
+        self.shortcuts.state.set_sink(Arc::new(move |v| {
+            hub.publish("actions.state", v);
+        }));
+        self
+    }
+
     pub fn new(platform: Platform) -> Self {
         Self {
             shortcuts: ShortcutExecutor::new(platform.launcher.clone(), platform.input.clone()),
@@ -111,8 +188,76 @@ impl PlatformExecutor {
         }
     }
 
+    fn mixer(&self) -> Result<&dyn super::mixer::Mixer, ActionError> {
+        self.platform
+            .mixer
+            .as_deref()
+            .ok_or_else(|| map_err(PlatformError::NotSupported))
+    }
+
+    /// Current mute state of a session or device, for a toggle.
+    fn muted_now(&self, id: &str, session: bool) -> Result<bool, ActionError> {
+        let snap = self.mixer()?.snapshot().map_err(map_err)?;
+        let found = if session {
+            snap.sessions.iter().find(|s| s.id == id).map(|s| s.muted)
+        } else {
+            snap.devices
+                .iter()
+                .find(|d| d.id == id)
+                .and_then(|d| d.muted)
+        };
+        found.ok_or_else(|| ActionError::NotAvailable("that item is not available".into()))
+    }
+
+    fn mic_id(&self) -> Result<String, ActionError> {
+        let snap = self.mixer()?.snapshot().map_err(map_err)?;
+        snap.default_mic()
+            .map(|d| d.id.clone())
+            .ok_or_else(|| ActionError::NotAvailable("no microphone found".into()))
+    }
+
+    #[allow(clippy::too_many_lines)] // one arm per action id
     fn run(&self, action: PlatformAction) -> Result<(), ActionError> {
         match action {
+            PlatformAction::SessionLevel(id, l) => self
+                .mixer()?
+                .set_session_level(&id, l.clamp(0.0, 1.0))
+                .map_err(map_err),
+            PlatformAction::SessionMute(id, m) => {
+                let m = match m {
+                    Some(m) => m,
+                    None => !self.muted_now(&id, true)?,
+                };
+                self.mixer()?.set_session_muted(&id, m).map_err(map_err)
+            }
+            PlatformAction::DeviceLevel(id, l) => self
+                .mixer()?
+                .set_device_level(&id, l.clamp(0.0, 1.0))
+                .map_err(map_err),
+            PlatformAction::DeviceMute(id, m) => {
+                let m = match m {
+                    Some(m) => m,
+                    None => !self.muted_now(&id, false)?,
+                };
+                self.mixer()?.set_device_muted(&id, m).map_err(map_err)
+            }
+            PlatformAction::DefaultDevice(id) => {
+                self.mixer()?.set_default_device(&id).map_err(map_err)
+            }
+            PlatformAction::MicLevel(l) => {
+                let id = self.mic_id()?;
+                self.mixer()?
+                    .set_device_level(&id, l.clamp(0.0, 1.0))
+                    .map_err(map_err)
+            }
+            PlatformAction::MicMute(m) => {
+                let id = self.mic_id()?;
+                let m = match m {
+                    Some(m) => m,
+                    None => !self.muted_now(&id, false)?,
+                };
+                self.mixer()?.set_device_muted(&id, m).map_err(map_err)
+            }
             PlatformAction::Media(cmd) => self
                 .platform
                 .media
@@ -148,7 +293,7 @@ impl Executor for PlatformExecutor {
         args: &'a Value,
     ) -> BoxFuture<'a, Result<(), ActionError>> {
         if shortcuts::handles(&spec.kind) {
-            return Box::pin(self.shortcuts.run(spec));
+            return Box::pin(self.shortcuts.run_with(spec, args));
         }
         let routed = matches!(spec.kind.as_str(), "platform" | "media" | "audio")
             .then(|| parse_action(&spec.id, args))
@@ -294,5 +439,158 @@ mod tests {
                 .unwrap(),
             PlatformAction::Mute(Some(false))
         );
+    }
+}
+
+#[cfg(test)]
+mod mixer_tests {
+    use std::sync::Mutex;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::platform::mixer::{DeviceSnapshot, Mixer, MixerSnapshot, SessionSnapshot};
+
+    #[derive(Default)]
+    struct FakeMixer {
+        log: Mutex<Vec<String>>,
+    }
+
+    impl Mixer for FakeMixer {
+        fn snapshot(&self) -> Result<MixerSnapshot, PlatformError> {
+            Ok(MixerSnapshot {
+                devices: vec![
+                    DeviceSnapshot {
+                        id: "mic1".into(),
+                        name: "Mic".into(),
+                        capture: true,
+                        is_default: true,
+                        level: Some(0.5),
+                        muted: Some(true),
+                    },
+                    DeviceSnapshot {
+                        id: "out1".into(),
+                        name: "Speakers".into(),
+                        capture: false,
+                        is_default: true,
+                        level: Some(0.5),
+                        muted: Some(false),
+                    },
+                ],
+                sessions: vec![SessionSnapshot {
+                    id: "s1".into(),
+                    name: "app".into(),
+                    pid: 4,
+                    level: 1.0,
+                    muted: false,
+                    peak: None,
+                    active: true,
+                    system: false,
+                }],
+            })
+        }
+        fn set_session_level(&self, id: &str, l: f32) -> Result<(), PlatformError> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("session {id} {l:.2}"));
+            Ok(())
+        }
+        fn set_session_muted(&self, id: &str, m: bool) -> Result<(), PlatformError> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("session {id} mute {m}"));
+            Ok(())
+        }
+        fn set_device_level(&self, id: &str, l: f32) -> Result<(), PlatformError> {
+            self.log.lock().unwrap().push(format!("device {id} {l:.2}"));
+            Ok(())
+        }
+        fn set_device_muted(&self, id: &str, m: bool) -> Result<(), PlatformError> {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("device {id} mute {m}"));
+            Ok(())
+        }
+        fn set_default_device(&self, id: &str) -> Result<(), PlatformError> {
+            self.log.lock().unwrap().push(format!("default {id}"));
+            Ok(())
+        }
+    }
+
+    async fn call(ex: &PlatformExecutor, id: &str, args: Value) -> Result<(), ActionError> {
+        let spec = builtin_spec(id).expect("builtin");
+        ex.execute(&spec, &args).await
+    }
+
+    #[tokio::test]
+    async fn mixer_ids_reach_the_adapter() {
+        let fake = Arc::new(FakeMixer::default());
+        let ex = PlatformExecutor::new(Platform::none().with_mixer(Some(fake.clone())));
+        call(&ex, "audio.session.set", json!({"id": "s1", "value": 30}))
+            .await
+            .unwrap();
+        call(&ex, "audio.session.mute", json!({"id": "s1"}))
+            .await
+            .unwrap();
+        call(&ex, "audio.device.set", json!({"id": "out1", "value": 200}))
+            .await
+            .unwrap();
+        call(
+            &ex,
+            "audio.device.mute",
+            json!({"id": "out1", "value": true}),
+        )
+        .await
+        .unwrap();
+        call(&ex, "audio.default.set", json!({"id": "out1"}))
+            .await
+            .unwrap();
+        call(&ex, "mic.set", json!({"value": 75})).await.unwrap();
+        call(&ex, "mic.mute", Value::Null).await.unwrap();
+        assert_eq!(
+            *fake.log.lock().unwrap(),
+            [
+                "session s1 0.30",
+                "session s1 mute true",
+                "device out1 1.00",
+                "device out1 mute true",
+                "default out1",
+                "device mic1 0.75",
+                "device mic1 mute false",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn mixer_args_are_validated() {
+        let fake = Arc::new(FakeMixer::default());
+        let ex = PlatformExecutor::new(Platform::none().with_mixer(Some(fake)));
+        for (id, args) in [
+            ("audio.session.set", json!({"value": 30})),
+            ("audio.session.set", json!({"id": "", "value": 30})),
+            ("audio.session.set", json!({"id": "s1", "value": "loud"})),
+            ("audio.device.mute", json!({"id": "x", "value": "yes"})),
+            ("audio.default.set", json!({"id": 7})),
+            ("mic.set", Value::Null),
+        ] {
+            let e = call(&ex, id, args).await.unwrap_err();
+            assert_eq!(e.code(), "invalid_args", "{id}");
+        }
+        let none = PlatformExecutor::new(Platform::none());
+        let e = call(&none, "mic.mute", Value::Null).await.unwrap_err();
+        assert_eq!(e.code(), "not_available");
+    }
+
+    #[test]
+    fn default_device_asks_for_a_tap_and_sliders_are_rate_limited() {
+        assert_eq!(
+            builtin_spec("audio.default.set").unwrap().risk,
+            Risk::Confirm
+        );
+        assert_eq!(builtin_spec("mic.set").unwrap().rate_limit(), 20);
+        assert_eq!(builtin_spec("audio.session.mute").unwrap().risk, Risk::Safe);
     }
 }

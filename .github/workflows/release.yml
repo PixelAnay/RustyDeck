@@ -1,6 +1,6 @@
 name: release
-# Builds the Windows package and uploads it as a workflow artifact. The release job only
-# creates a DRAFT release; a person publishes it by hand. Nothing here is signed (docs/RELEASING.md).
+# Builds the Windows package, signs the files with minisign (secrets, optional), attests build provenance and creates a
+# DRAFT release. A person publishes it by hand; nothing here ever publishes (docs/RELEASING.md).
 on:
   workflow_dispatch:
     inputs:
@@ -47,6 +47,11 @@ jobs:
       - name: Smoke-test the packaged agent
         shell: pwsh
         run: ./tools/release/smoke.ps1
+      - name: Write the update manifest
+        shell: pwsh
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: ./tools/release/make-manifest.ps1 -Tag $env:TAG -Repo ${{ github.repository }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rustydeck-windows-x64
@@ -54,11 +59,66 @@ jobs:
           path: |
             dist/rustydeck-*-windows-x64.zip
             dist/rustydeck-*-windows-x64/rustydeck.apk
+            dist/rustydeck-agent-windows-x64.exe
             dist/SHA256SUMS.txt
+            dist/latest.json
+
+  # Signs the files with the minisign key held in repository secrets and attests where they were built.
+  # Secret names (placeholders, set them in Settings > Secrets, or better in an environment named release-signing):
+  #   MINISIGN_SECRET_KEY  full text of the minisign secret key file
+  #   MINISIGN_PASSWORD    its password (leave unset for a key without one)
+  # Without MINISIGN_SECRET_KEY the files stay unsigned (a warning is logged) and the attestation is still made.
+  sign:
+    name: sign and attest
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: release-signing
+    permissions:
+      contents: read
+      id-token: write      # attest-build-provenance signs with the workflow identity
+      attestations: write  # and stores the attestation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rustydeck-windows-x64
+          path: dist
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1 (stable)
+        with:
+          toolchain: stable
+      - name: Install rsign2 (minisign compatible signer)
+        shell: pwsh
+        run: cargo install rsign2 --version '=0.6.7' --locked
+      - name: Sign the release files
+        shell: pwsh
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: ./tools/release/sign.ps1
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/**/rustydeck-*-windows-x64.zip
+            dist/**/rustydeck.apk
+            dist/rustydeck-agent-windows-x64.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rustydeck-release-files
+          if-no-files-found: error
+          path: |
+            dist/**/rustydeck-*-windows-x64.zip
+            dist/**/rustydeck.apk
+            dist/rustydeck-agent-windows-x64.exe
+            dist/SHA256SUMS.txt
+            dist/latest.json
+            dist/**/*.minisig
 
   draft-release:
     name: draft release
-    needs: package
+    needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -66,7 +126,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: rustydeck-windows-x64
+          name: rustydeck-release-files
           path: assets
       - name: Create the draft release
         env:
@@ -78,7 +138,9 @@ jobs:
           set -euo pipefail
           # The artifact keeps the folder layout of its common root; flatten the files we ship.
           mkdir out
-          find assets -type f \( -name 'rustydeck-*-windows-x64.zip' -o -name 'rustydeck.apk' -o -name 'SHA256SUMS.txt' \) -exec cp {} out/ \;
+          find assets -type f \( -name 'rustydeck-*-windows-x64.zip' -o -name 'rustydeck.apk' -o -name 'rustydeck-agent-windows-x64.exe' -o -name 'SHA256SUMS.txt' -o -name 'latest.json' -o -name '*.minisig' \) -exec cp {} out/ \;
           ls -l out
+          # Verify the files against the sums before they go anywhere.
+          (cd out && grep -v '^$' SHA256SUMS.txt | sha256sum --check)
           gh release create "$TAG" out/* --draft --target "$TARGET" --title "RustyDeck $TAG" \
-            --notes "Draft. Windows x64 agent, panel, editor and a debug-signed test APK. Not code-signed: Windows SmartScreen will warn. See docs/RELEASING.md."
+            --notes "Draft. Windows x64 agent, panel, editor and a debug-signed test APK. Files have .minisig signatures when the signing key was configured; build provenance is attested (gh attestation verify <file> --repo $GH_REPO). Windows code signing is not set up: SmartScreen will warn. See docs/RELEASING.md."

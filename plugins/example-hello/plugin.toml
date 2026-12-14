@@ -1,0 +1,26 @@
+id = "example-hello"
+name = "Hello example"
+version = "1.0.0"
+api = 1
+author = "RustyDeck"
+license = "MIT"
+description = "A command provider that prints one JSON object every 10 seconds. Copy it to start your own plugin."
+
+[provider]
+kind = "command"
+command = "hello.cmd"
+platforms = ["windows"]
+
+[[provider.topics]]
+id = "greeting"
+every = 10
+
+[[settings]]
+key = "note"
+type = "text"
+label = "Not used by this example"
+default = "hello"
+
+[permissions]
+network = []
+reads = []

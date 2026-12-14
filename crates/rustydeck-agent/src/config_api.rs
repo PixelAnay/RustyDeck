@@ -129,11 +129,16 @@ fn default_text(section: &Section) -> String {
     }
 }
 
+/// Called with the `rules` section whenever it loads or changes.
+pub type RulesHook = Box<dyn Fn(&Value) + Send + Sync>;
+
 pub struct ConfigApi {
     store: ConfigStore,
     migrations: Migrations,
     hub: Arc<Hub>,
     actions: Arc<Actions>,
+    /// Receives the `rules` section when it loads or is saved (`automation::Automation::set_rules`).
+    rules_hook: std::sync::OnceLock<RulesHook>,
 }
 
 impl ConfigApi {
@@ -144,6 +149,7 @@ impl ConfigApi {
             migrations: Migrations::default(),
             hub,
             actions,
+            rules_hook: std::sync::OnceLock::new(),
         });
         let mut all: Vec<Section> = FIXED.iter().copied().map(Section::Fixed).collect();
         all.push(Section::Layout("default".into()));
@@ -155,6 +161,20 @@ impl ConfigApi {
             api.apply(&s, &v.data);
         }
         Ok(api)
+    }
+
+    /// Register the rules consumer and feed it the current `rules` section at once.
+    pub fn set_rules_hook(&self, hook: RulesHook) {
+        if self.rules_hook.set(hook).is_ok() {
+            match self.get(&Section::Fixed("rules")) {
+                Ok(v) => {
+                    if let Some(h) = self.rules_hook.get() {
+                        h(&v.data);
+                    }
+                }
+                Err(e) => tracing::warn!(error = %e, "cannot read the rules file"),
+            }
+        }
     }
 
     fn load(&self, section: &Section) -> Result<Versioned, ApiError> {
@@ -196,6 +216,9 @@ impl ConfigApi {
         let Value::Object(body) = data else {
             return Err(ApiError::Invalid("the body must be a JSON object".into()));
         };
+        if matches!(section, Section::Fixed("rules")) {
+            rd_rules::parse_rules(data).map_err(|e| ApiError::Invalid(e.to_string()))?;
+        }
         if matches!(section, Section::Fixed("actions")) {
             actions::parse_registry(data).map_err(|e| ApiError::Invalid(e.to_string()))?;
         }
@@ -235,6 +258,11 @@ impl ConfigApi {
                     .filter_map(|k| data.get(k).map(|v| ((*k).to_string(), v.clone())))
                     .collect();
                 self.hub.publish("settings.public", Value::Object(public));
+            }
+            Section::Fixed("rules") => {
+                if let Some(hook) = self.rules_hook.get() {
+                    hook(data);
+                }
             }
             Section::Fixed("actions") => match actions::parse_registry(data) {
                 Ok(specs) => self.actions.set_registry(specs),

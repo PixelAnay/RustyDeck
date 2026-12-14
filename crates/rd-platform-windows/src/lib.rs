@@ -15,7 +15,11 @@ pub mod input;
 #[cfg(windows)]
 mod media;
 #[cfg(windows)]
+pub mod mixer;
+#[cfg(windows)]
 pub mod msgloop;
+#[cfg(windows)]
+pub mod pcstate;
 #[cfg(windows)]
 pub mod shell;
 #[cfg(windows)]

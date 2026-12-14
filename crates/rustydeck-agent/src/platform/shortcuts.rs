@@ -284,7 +284,7 @@ pub fn keys_option(options: &Value) -> Result<Vec<u16>, ActionError> {
 
 /// Kinds this module handles.
 pub fn handles(kind: &str) -> bool {
-    matches!(kind, "launch" | "keys" | "text")
+    matches!(kind, "launch" | "keys" | "text") || super::macros::KINDS.contains(&kind)
 }
 
 fn map_err(e: PlatformError) -> ActionError {
@@ -300,26 +300,48 @@ fn map_err(e: PlatformError) -> ActionError {
 /// Runs `launch`, `keys` and `text` entries on the platform adapters.
 #[derive(Clone)]
 pub struct ShortcutExecutor {
-    launcher: Option<Arc<dyn Launcher>>,
-    input: Option<Arc<dyn KeyInput>>,
+    pub(super) launcher: Option<Arc<dyn Launcher>>,
+    pub(super) input: Option<Arc<dyn KeyInput>>,
+    /// State of `cycle`, `toggle` and `number` actions.
+    pub(super) state: Arc<super::macros::ActionState>,
 }
 
 impl ShortcutExecutor {
     pub fn new(launcher: Option<Arc<dyn Launcher>>, input: Option<Arc<dyn KeyInput>>) -> Self {
-        Self { launcher, input }
+        Self {
+            launcher,
+            input,
+            state: Arc::default(),
+        }
     }
 
     /// Validate `spec` and run it on a blocking thread (both OS calls block briefly). `args` from the phone are
     /// not looked at.
     pub async fn run(&self, spec: &ActionSpec) -> Result<(), ActionError> {
+        self.run_with(spec, &Value::Null).await
+    }
+
+    /// Like [`run`](Self::run). `args` is only read by `toggle` and `number`, as one typed value.
+    pub async fn run_with(&self, spec: &ActionSpec, args: &Value) -> Result<(), ActionError> {
         let this = self.clone();
-        let (kind, options) = (spec.kind.clone(), spec.options.clone());
-        tokio::task::spawn_blocking(move || this.run_blocking(&kind, &options))
+        let (id, kind, options, args) = (
+            spec.id.clone(),
+            spec.kind.clone(),
+            spec.options.clone(),
+            args.clone(),
+        );
+        tokio::task::spawn_blocking(move || this.run_blocking(&id, &kind, &options, &args))
             .await
             .map_err(|e| ActionError::Failed(e.to_string()))?
     }
 
-    fn run_blocking(&self, kind: &str, options: &Value) -> Result<(), ActionError> {
+    fn run_blocking(
+        &self,
+        id: &str,
+        kind: &str,
+        options: &Value,
+        args: &Value,
+    ) -> Result<(), ActionError> {
         let unavailable = || map_err(PlatformError::NotSupported);
         match kind {
             "launch" => {
@@ -353,9 +375,7 @@ impl ShortcutExecutor {
                     .text(text)
                     .map_err(map_err)
             }
-            other => Err(ActionError::NotAvailable(format!(
-                "`{other}` actions are not implemented yet"
-            ))),
+            other => self.run_composite(id, other, options, args),
         }
     }
 }

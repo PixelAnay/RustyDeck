@@ -2,6 +2,7 @@
 
 pub mod actions;
 pub mod auth;
+pub mod automation;
 pub mod config_api;
 pub mod demand;
 pub mod hub;
@@ -10,7 +11,10 @@ pub mod mdns;
 pub mod onboarding;
 pub mod pairing;
 pub mod platform;
+pub mod plugins_api;
+pub mod rotate;
 pub mod secret;
+pub mod selfupdate;
 pub mod server;
 pub mod source;
 pub mod sources;

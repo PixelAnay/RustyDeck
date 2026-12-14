@@ -1,0 +1,64 @@
+id = "ai-claude-code"
+name = "Claude Code"
+version = "0.1.0"
+api = 1
+author = "RustyDeck"
+license = "MIT"
+description = "Shows your Claude Code sessions and token use, and lets you allow or deny tool calls from the panel."
+
+[provider]
+kind = "process"
+command = "rd-ai-provider"
+args = ["claude-code"]
+platforms = ["windows", "linux", "macos"]
+
+[[provider.topics]]
+id = "sessions"
+
+[[provider.topics]]
+id = "quota"
+
+[[provider.topics]]
+id = "hook"
+
+[[provider.actions]]
+id = "installHook"
+label = "Install approval hook"
+risk = "confirm"
+
+[[provider.actions]]
+id = "uninstallHook"
+label = "Remove approval hook"
+risk = "confirm"
+
+[[provider.actions]]
+id = "hookStatus"
+label = "Check approval hook"
+risk = "safe"
+
+[[settings]]
+key = "claudeDir"
+type = "text"
+label = "Claude Code folder (leave empty for the default)"
+
+[[settings]]
+key = "tokenLimit"
+type = "number"
+label = "Token limit per window (0 hides the percent)"
+default = 0
+
+[[settings]]
+key = "windowHours"
+type = "number"
+label = "Window length in hours"
+default = 5
+
+[[settings]]
+key = "showPrompt"
+type = "bool"
+label = "Show the command or file on approval cards"
+default = false
+
+[permissions]
+network = []
+reads = []

@@ -91,6 +91,11 @@ pub fn rig(wifi_in_state: bool) -> Rig {
         Arc::new(LocalAuth::with_token(TOKEN.into())),
         LogRing::default(),
     )
+    .with_automation(rustydeck_agent::automation::Automation::open(
+        dir.path(),
+        hub.clone(),
+        actions.clone(),
+    ))
     .with_actions(actions)
     .with_pairing(pairing.clone());
     if wifi_in_state {

@@ -27,12 +27,20 @@ interface BridgeHost {
     fun pair(link: PairLink)
     fun startQrScan(): Boolean
     fun forgetPc(id: String): Boolean
+    fun route(): JSONObject
+    fun vibrate(pattern: String): Boolean
+    fun wake()
+    fun careSettings(): JSONObject
+    fun setCareSettings(json: String): Boolean
+    fun careState(): JSONObject
+    fun setPcLocked(on: Boolean)
+    fun setStartOnBoot(on: Boolean)
 }
 
 /**
  * The `RustyDeckNative` object the panel sees. Every public method here must be listed in
  * web/packages/sdk/src/bridge.ts (tools/check-bridge.mjs enforces it). Callbacks into the page are
- * `__rdOpen`, `__rdMessage`, `__rdClose` (relay, see native.ts) and the members of `window.rustydeck`\n * (`onLifecycle`, `onKey`, `onBack`, `onSensor`, `onUpdate`).
+ * `__rdOpen`, `__rdMessage`, `__rdClose` (relay, see native.ts) and the members of `window.rustydeck`\n * (`onLifecycle`, `onKey`, `onBack`, `onSensor`, `onUpdate`, `onPair`, `onCare`, `onBatteryCare`).
  */
 class Bridge(private val host: BridgeHost) {
     // Agent connection (page contract in web/apps/panel/src/lib/native.ts).
@@ -95,6 +103,16 @@ class Bridge(private val host: BridgeHost) {
     }
 
     @JavascriptInterface fun forgetPc(id: String): Boolean = host.forgetPc(id)
+
+    // Connection display, notifications, phone care. Results of care changes arrive through window.rustydeck.onCare.
+    @JavascriptInterface fun route(): String = host.route().toString()
+    @JavascriptInterface fun vibrate(pattern: String): Boolean = host.vibrate(pattern)
+    @JavascriptInterface fun wake() = host.wake()
+    @JavascriptInterface fun careSettings(): String = host.careSettings().toString()
+    @JavascriptInterface fun setCareSettings(json: String): Boolean = host.setCareSettings(json)
+    @JavascriptInterface fun careState(): String = host.careState().toString()
+    @JavascriptInterface fun setPcLocked(on: Boolean) = host.setPcLocked(on)
+    @JavascriptInterface fun setStartOnBoot(on: Boolean) = host.setStartOnBoot(on)
 
     // Not implemented yet; they report false so the panel can hide the control.
     @JavascriptInterface fun wakePc(id: String): Boolean = false

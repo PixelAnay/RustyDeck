@@ -1,0 +1,28 @@
+﻿[package]
+name = "rd-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Opt-in agent self-update: signed manifest, minisign verification, staged swap on restart"
+
+[lints]
+workspace = true
+
+[features]
+default = ["http"]
+# The ureq based Fetcher. Without it the crate has no network code at all.
+http = ["dep:ureq"]
+
+[dependencies]
+minisign-verify = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+tracing = "0.1"
+ureq = { version = "2", default-features = false, features = ["tls"], optional = true }
+
+[dev-dependencies]
+blake2 = "0.10"
+ed25519-dalek = "2"
+tempfile = "3"

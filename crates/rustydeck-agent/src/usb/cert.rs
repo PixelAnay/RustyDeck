@@ -106,6 +106,14 @@ impl UsbIdentity {
         Ok(id)
     }
 
+    /// Write this identity to `dir` (key first). Used by certificate rotation.
+    pub fn save(&self, dir: &Path) -> Result<(), UsbError> {
+        std::fs::create_dir_all(dir)?;
+        write_private(&dir.join(KEY_FILE), self.key_pem.expose())?;
+        std::fs::write(dir.join(CERT_FILE), pem_of(&self.cert_der))?;
+        Ok(())
+    }
+
     /// Lowercase hex SHA-256 of the leaf certificate (64 characters).
     pub fn fingerprint(&self) -> &str {
         &self.fingerprint

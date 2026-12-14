@@ -1,6 +1,8 @@
 //! Data sources and their wiring. Real system sources live in `system`, simulated ones in `demo`.
 
 pub mod demo;
+pub mod mixer;
+pub mod pc;
 pub mod platform;
 pub mod system;
 
@@ -65,14 +67,68 @@ pub fn publish_core(hub: &Arc<Hub>, demo: bool, platform: &Platform) {
         &["sys.cpu", "sys.mem", "sys.net", "sys.disk"]
     };
     let mut caps = caps.to_vec();
+    let mut details = serde_json::Map::new();
     if !demo {
         caps.extend(platform.capabilities().names());
+        let report = capability_report(platform);
+        for (name, result) in &report {
+            if result.is_ok() && !caps.contains(name) {
+                caps.push(name);
+            }
+            details.insert(
+                (*name).to_owned(),
+                match result {
+                    Ok(()) => json!({"available": true, "reason": null}),
+                    Err(why) => json!({"available": false, "reason": why}),
+                },
+            );
+        }
     }
-    hub.publish("caps", json!({ "caps": caps }));
+    hub.publish("caps", json!({ "caps": caps, "details": details }));
     hub.publish(
         "agent.status",
         json!({"version": env!("CARGO_PKG_VERSION"), "demo": demo, "health": "ok"}),
     );
+}
+
+/// Why each optional capability is or is not available on this machine, for the editor badges (BLUEPRINT M6.8).
+/// Every entry of the caps list that can be missing appears here with a plain-language reason when it is.
+pub fn capability_report(platform: &Platform) -> Vec<(&'static str, Result<(), String>)> {
+    let c = platform.capabilities();
+    let sys = |ok: bool, why: &str| if ok { Ok(()) } else { Err(why.to_owned()) };
+    let mut v = vec![
+        (
+            "media.control",
+            sys(c.media, "Media control is not available on this system."),
+        ),
+        (
+            "audio.master",
+            sys(
+                c.master_volume,
+                "Volume control is not available on this system.",
+            ),
+        ),
+        (
+            "audio.perApp",
+            sys(c.mixer, "Per-app volume and device selection need Windows."),
+        ),
+        (
+            "input.keys",
+            sys(
+                c.input,
+                "Sending keys needs Windows. On Linux it depends on X11 or Wayland.",
+            ),
+        ),
+        (
+            "launch.program",
+            sys(
+                c.launch,
+                "Starting programs is not available on this system.",
+            ),
+        ),
+    ];
+    v.extend(pc::capability_report());
+    v
 }
 
 /// Publish the core topics and register the sources for the chosen mode.
@@ -116,10 +172,49 @@ pub fn start_with(
             }
             _ => hub.set_unavailable("audio.master", "not_supported"),
         }
+        if let Some(m) = &platform.mixer {
+            if caps.mixer {
+                list.push(Arc::new(mixer::MixerSource::new(Arc::clone(m))));
+            }
+        }
+        if !caps.mixer {
+            hub.set_unavailable("audio.devices", "not_supported");
+            hub.set_unavailable("audio.mic", "not_supported");
+        }
+        list.extend(pc::all());
         list
     };
     sources
         .into_iter()
         .map(|s| demand::register(supervisor, hub, s, grace))
         .collect()
+}
+
+#[cfg(test)]
+mod caps_tests {
+    use super::*;
+
+    #[test]
+    fn no_adapters_give_a_reason_for_each_missing_capability() {
+        let report = capability_report(&Platform::none());
+        let find = |n: &str| report.iter().find(|(name, _)| *name == n).map(|(_, r)| r.clone());
+        let reason = find("audio.perApp").unwrap().unwrap_err();
+        assert!(reason.contains("Windows"), "{reason}");
+        assert!(find("input.keys").unwrap().is_err());
+        assert!(find("sys.procs").unwrap().is_ok());
+    }
+
+    #[test]
+    fn the_caps_topic_carries_details_in_real_mode_only() {
+        let hub = Arc::new(Hub::new());
+        publish_core(&hub, true, &Platform::none());
+        let (_, demo) = hub.snapshot("caps").unwrap();
+        assert_eq!(demo["details"], json!({}));
+        let hub = Arc::new(Hub::new());
+        publish_core(&hub, false, &Platform::none());
+        let (_, real) = hub.snapshot("caps").unwrap();
+        assert_eq!(real["details"]["audio.perApp"]["available"], false);
+        assert!(real["details"]["audio.perApp"]["reason"].is_string());
+        assert!(real["caps"].as_array().unwrap().contains(&json!("sys.procs")));
+    }
 }

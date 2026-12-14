@@ -254,6 +254,8 @@ impl State {
 
 pub struct Actions {
     registry: RwLock<HashMap<String, ActionSpec>>,
+    /// Actions registered by code (plugins, approvals). The config registry wins on equal ids.
+    extra: RwLock<HashMap<String, ActionSpec>>,
     executor: Arc<dyn Executor>,
     state: Mutex<State>,
 }
@@ -262,6 +264,7 @@ impl Actions {
     pub fn new(executor: Arc<dyn Executor>) -> Self {
         Self {
             registry: RwLock::new(HashMap::new()),
+            extra: RwLock::new(HashMap::new()),
             executor,
             state: Mutex::new(State::default()),
         }
@@ -278,6 +281,12 @@ impl Actions {
             .registry
             .write()
             .unwrap_or_else(PoisonError::into_inner) = map;
+    }
+
+    /// Replace the code-registered actions (plugins and approvals); the config file is not touched.
+    pub fn set_extra(&self, specs: Vec<ActionSpec>) {
+        let map = specs.into_iter().map(|s| (s.id.clone(), s)).collect();
+        *self.extra.write().unwrap_or_else(PoisonError::into_inner) = map;
     }
 
     pub fn len(&self) -> usize {
@@ -297,6 +306,13 @@ impl Actions {
             .unwrap_or_else(PoisonError::into_inner)
             .get(id)
             .cloned()
+            .or_else(|| {
+                self.extra
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get(id)
+                    .cloned()
+            })
             .or_else(|| crate::platform::builtin_spec(id))
     }
 

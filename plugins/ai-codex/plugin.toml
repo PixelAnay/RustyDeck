@@ -1,0 +1,33 @@
+id = "ai-codex"
+name = "Codex"
+version = "0.1.0"
+api = 1
+author = "RustyDeck"
+license = "MIT"
+description = "Shows your Codex CLI sessions and rate limits. Codex has no external approval hook, so approvals stay in the terminal."
+
+[provider]
+kind = "process"
+command = "rd-ai-provider"
+args = ["codex"]
+platforms = ["windows", "linux", "macos"]
+
+[[provider.topics]]
+id = "sessions"
+
+[[provider.topics]]
+id = "quota"
+
+[[provider.actions]]
+id = "hookStatus"
+label = "Check approval support"
+risk = "safe"
+
+[[settings]]
+key = "codexDir"
+type = "text"
+label = "Codex folder (leave empty for the default)"
+
+[permissions]
+network = []
+reads = []

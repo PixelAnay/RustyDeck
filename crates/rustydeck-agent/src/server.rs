@@ -55,6 +55,10 @@ pub struct AppState {
     pub pairing: Option<Arc<Pairing>>,
     /// Runtime control of the Wi-Fi listener (`/api/wifi`).
     pub wifi: Option<Arc<WifiService>>,
+    /// Push values, notifications, inbox and rules (`/api/push`, `/hook/*`, ...). `None` answers 503.
+    pub automation: Option<Arc<crate::automation::Automation>>,
+    /// Plugin store and runtime (`/api/plugins`, `/api/hooks`). `None` answers 503.
+    pub plugins: Option<Arc<rd_plugins::manager::PluginManager>>,
 }
 
 /// What a session may do. Every session that reaches the hub is authenticated; browsers lack dangerous actions.
@@ -83,6 +87,8 @@ impl AppState {
             onboarding: None,
             pairing: None,
             wifi: None,
+            automation: None,
+            plugins: None,
         }
     }
 
@@ -113,6 +119,18 @@ impl AppState {
     #[must_use]
     pub fn with_pairing(mut self, pairing: Arc<Pairing>) -> Self {
         self.pairing = Some(pairing);
+        self
+    }
+
+    #[must_use]
+    pub fn with_automation(mut self, automation: Arc<crate::automation::Automation>) -> Self {
+        self.automation = Some(automation);
+        self
+    }
+
+    #[must_use]
+    pub fn with_plugins(mut self, plugins: Arc<rd_plugins::manager::PluginManager>) -> Self {
+        self.plugins = Some(plugins);
         self
     }
 
@@ -162,9 +180,13 @@ pub fn local_router_with_editor(
             post(onboarding::install_app).layer(DefaultBodyLimit::max(onboarding::MAX_BODY)),
         )
         .merge(pairing::http::local_routes())
+        .merge(crate::automation::webhook::local_routes())
+        .merge(crate::plugins_api::local_routes())
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
         // Session bootstrap takes no cookie: GET reports whether there is one, POST trades the token for it.
-        .route("/session", post(login).get(session_info));
+        .route("/session", post(login).get(session_info))
+        // Webhook calls carry their own auth (open to local programs unless `requireKey`).
+        .merge(crate::automation::webhook::local_hook_routes(state.clone()));
     let editor_dir = editor_dir.filter(|d| has_index(d));
     let home = if editor_dir.is_some() {
         "/editor/"
@@ -225,6 +247,11 @@ pub fn lan_router(state: AppState, panel_dir: PathBuf) -> Router {
         .merge(ws)
         .merge(claim)
         .merge(panel)
+        // Webhook key auth, off until switched on (docs/topics-m7.md, automation/webhook.rs).
+        .nest_service(
+            "/hook",
+            crate::automation::webhook::lan_hook_router(state.clone()),
+        )
         .layer(middleware::from_fn(lan_headers))
         .layer(middleware::from_fn(origin_guard))
         .layer(middleware::from_fn_with_state(
@@ -320,7 +347,7 @@ async fn origin_guard(req: Request, next: Next) -> Response {
 
 const MAX_CONFIG_BODY: usize = 1024 * 1024;
 
-fn is_authenticated(st: &AppState, h: &HeaderMap) -> bool {
+pub(crate) fn is_authenticated(st: &AppState, h: &HeaderMap) -> bool {
     let bearer = header_str(h, header::AUTHORIZATION)
         .and_then(|v| v.strip_prefix("Bearer "))
         .is_some_and(|t| st.auth.token_matches(t));

@@ -1,0 +1,8 @@
+{"timestamp":"2026-12-15T03:50:00.000Z","type":"session_meta","payload":{"id":"0199-codex-1","cwd":"C:\\Code\\rustydeck","originator":"codex_cli_rs","cli_version":"0.40.0"}}
+{"timestamp":"2026-12-15T03:50:01.000Z","type":"turn_context","payload":{"cwd":"C:\\Code\\rustydeck","model":"gpt-5-codex","approval_policy":"on-request"}}
+{"timestamp":"2026-12-15T03:50:02.000Z","type":"event_msg","payload":{"type":"task_started"}}
+{"timestamp":"2026-12-15T03:50:10.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"ls\"]}","call_id":"c1"}}
+{"timestamp":"2026-12-15T03:50:11.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"ok"}}
+{"timestamp":"2026-12-15T03:55:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":3000,"output_tokens":1000,"total_tokens":4000},"model_context_window":272000},"rate_limits":{"primary":{"used_percent":10.0,"window_minutes":300,"resets_in_seconds":4000},"secondary":{"used_percent":38.0,"window_minutes":10080,"resets_at":1797999999}}}}
+{"timestamp":"2026-12-15T03:58:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":3100,"output_tokens":1100,"total_tokens":4200},"model_context_window":272000},"rate_limits":{"primary":{"used_percent":12.5,"window_minutes":300,"resets_in_seconds":3600},"secondary":{"used_percent":40.0,"window_minutes":10080,"resets_at":1797999999}}}}
+{"timestamp":"2026-12-15T03:58:05.000Z","type":"event_msg","payload":{"type":"task_complete"}}

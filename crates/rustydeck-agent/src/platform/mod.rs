@@ -6,6 +6,8 @@
 
 pub mod assets;
 mod executor;
+pub mod macros;
+pub mod mixer;
 pub mod payload;
 pub mod shortcuts;
 #[cfg(not(windows))]
@@ -129,9 +131,16 @@ pub trait MasterVolume: Send + Sync {
 
 /// Which features this build and OS provide. Published as the `caps` topic entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct Capabilities {
     pub media: bool,
     pub master_volume: bool,
+    /// Per-app volume, device list and default devices.
+    pub mixer: bool,
+    /// Keys and text can be sent to the foreground window.
+    pub input: bool,
+    /// Programs can be started by launch actions.
+    pub launch: bool,
 }
 
 impl Capabilities {
@@ -143,6 +152,15 @@ impl Capabilities {
         }
         if self.master_volume {
             v.push("audio.master");
+        }
+        if self.mixer {
+            v.extend(["audio.perApp", "audio.devices", "audio.mic"]);
+        }
+        if self.input {
+            v.extend(["input.keys", "input.text"]);
+        }
+        if self.launch {
+            v.push("launch.program");
         }
         v
     }
@@ -158,6 +176,8 @@ pub struct Platform {
     pub launcher: Option<Arc<dyn shortcuts::Launcher>>,
     /// Sends keys and text for `keys` and `text` actions.
     pub input: Option<Arc<dyn shortcuts::KeyInput>>,
+    /// Devices and per-app sessions. None in demo mode and where unsupported.
+    pub mixer: Option<Arc<dyn mixer::Mixer>>,
 }
 
 impl Platform {
@@ -171,7 +191,15 @@ impl Platform {
             assets: Arc::new(AssetStore::default()),
             launcher: None,
             input: None,
+            mixer: None,
         }
+    }
+
+    /// Add the audio mixer adapter.
+    #[must_use]
+    pub fn with_mixer(mut self, mixer: Option<Arc<dyn mixer::Mixer>>) -> Self {
+        self.mixer = mixer;
+        self
     }
 
     /// Add the shortcut adapters (`launch`, `keys`, `text`).
@@ -205,10 +233,12 @@ impl Platform {
         #[cfg(windows)]
         {
             let w = Arc::new(windows::WindowsPlatform);
-            Self::new(Some(w.clone()), Some(w)).with_shortcuts(
-                Some(Arc::new(shortcuts::StdLauncher)),
-                Some(Arc::new(shortcuts::WindowsInput)),
-            )
+            Self::new(Some(w.clone()), Some(w))
+                .with_shortcuts(
+                    Some(Arc::new(shortcuts::StdLauncher)),
+                    Some(Arc::new(shortcuts::WindowsInput)),
+                )
+                .with_mixer(Some(Arc::new(mixer::WindowsMixer)))
         }
         #[cfg(not(windows))]
         {
@@ -221,6 +251,9 @@ impl Platform {
         Capabilities {
             media: self.media.as_ref().is_some_and(|m| m.supported()),
             master_volume: self.volume.as_ref().is_some_and(|v| v.supported()),
+            mixer: self.mixer.as_ref().is_some_and(|m| m.supported()),
+            input: self.input.is_some(),
+            launch: self.launcher.is_some(),
         }
     }
 }
@@ -241,8 +274,28 @@ mod tests {
         let caps = Capabilities {
             media: true,
             master_volume: true,
+            ..Capabilities::default()
         };
         assert_eq!(caps.names(), ["media.control", "audio.master"]);
+        let all = Capabilities {
+            mixer: true,
+            input: true,
+            launch: true,
+            ..caps
+        };
+        assert_eq!(
+            all.names(),
+            [
+                "media.control",
+                "audio.master",
+                "audio.perApp",
+                "audio.devices",
+                "audio.mic",
+                "input.keys",
+                "input.text",
+                "launch.program"
+            ]
+        );
     }
 
     #[cfg(windows)]
@@ -250,6 +303,7 @@ mod tests {
     fn windows_reports_both_features() {
         let caps = Platform::detect().capabilities();
         assert!(caps.media && caps.master_volume);
+        assert!(caps.mixer && caps.input && caps.launch);
     }
 
     #[cfg(not(windows))]

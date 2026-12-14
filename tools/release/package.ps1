@@ -77,7 +77,8 @@ $pkg = Join-Path $dist $name
 $zip = Join-Path $dist "$name.zip"
 $sums = Join-Path $dist 'SHA256SUMS.txt'
 $distFull = [IO.Path]::GetFullPath($dist)
-foreach ($p in @($pkg, $zip, $sums)) {
+$updateExePath = Join-Path $dist 'rustydeck-agent-windows-x64.exe'
+foreach ($p in @($pkg, $zip, $sums, $updateExePath)) {
     if (-not ([IO.Path]::GetFullPath($p)).StartsWith($distFull + [IO.Path]::DirectorySeparatorChar)) { throw "Refusing to delete outside dist: $p" }
     if (Test-Path $p) { Remove-Item -Recurse -Force $p }
 }
@@ -87,6 +88,9 @@ Copy-Item -Recurse $panelDist (Join-Path $pkg 'panel')
 Copy-Item -Recurse $editorDist (Join-Path $pkg 'editor')
 if ($apk) { Copy-Item $apk (Join-Path $pkg 'rustydeck.apk') }
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $pkg 'LICENSE')
+# The bare agent exe is the self-update asset (docs/RELEASING.md, rd-update). Same bytes as in the zip.
+$updateExe = Join-Path $dist 'rustydeck-agent-windows-x64.exe'
+Copy-Item $agentExe $updateExe
 
 $apkLine = if ($apk) { 'rustydeck.apk   the phone app (DEBUG-SIGNED test build, see below)' } else { '(no phone app in this package)' }
 $readme = @"
@@ -125,6 +129,8 @@ Compress-Archive -Path $pkg -DestinationPath $zip -CompressionLevel Optimal
 
 $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
 $lines = @("$hash  $name.zip")
+$exeHash = (Get-FileHash -Algorithm SHA256 $updateExe).Hash.ToLowerInvariant()
+$lines += "$exeHash  rustydeck-agent-windows-x64.exe"
 if ($apk) {
     $apkHash = (Get-FileHash -Algorithm SHA256 (Join-Path $pkg 'rustydeck.apk')).Hash.ToLowerInvariant()
     $lines += "$apkHash  rustydeck.apk"

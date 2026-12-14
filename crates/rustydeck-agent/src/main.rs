@@ -11,6 +11,7 @@ use rustydeck_agent::hub::Hub;
 use rustydeck_agent::onboarding::{AdbExeInstaller, Onboarding};
 use rustydeck_agent::pairing::{hosts, Pairing, PairingConfig};
 use rustydeck_agent::platform::{Platform, PlatformExecutor};
+use rustydeck_agent::selfupdate;
 use rustydeck_agent::server::{self, AppState};
 use rustydeck_agent::supervisor::Supervisor;
 #[cfg(windows)]
@@ -46,6 +47,8 @@ struct Options {
     apk: Option<PathBuf>,
     /// No tray icon and no error dialogs (servers, tests, measurements).
     no_tray: bool,
+    /// `--update`: check, download and stage a signed update, then exit (opt-in, BLUEPRINT M11.2).
+    update: bool,
     dir: PathBuf,
 }
 
@@ -88,6 +91,7 @@ fn parse_args() -> anyhow::Result<Option<Options>> {
         editor: None,
         apk: None,
         no_tray: false,
+        update: false,
         dir: default_dir(),
     };
     let mut args = std::env::args().skip(1);
@@ -100,6 +104,7 @@ fn parse_args() -> anyhow::Result<Option<Options>> {
             "--demo" => o.demo = true,
             "--lan" => o.lan = true,
             "--no-tray" => o.no_tray = true,
+            "--update" => o.update = true,
             "--port" => o.port = args.next().context("--port needs a value")?.parse()?,
             "--lan-port" => {
                 o.lan_port = Some(args.next().context("--lan-port needs a value")?.parse()?);
@@ -146,6 +151,8 @@ fn main() -> ExitCode {
     let dialog = !std::env::args().any(|a| a == "--no-tray");
     let result = match parse_args() {
         Ok(None) => return ExitCode::SUCCESS,
+        Ok(Some(opts)) if opts.update => selfupdate::run_cli(&opts.dir),
+        Ok(Some(opts)) if selfupdate::apply_on_start(&opts.dir) => return ExitCode::SUCCESS,
         Ok(Some(opts)) => tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -200,8 +207,27 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
         Ok(p) => tracing::info!(path = %p.display(), "local token file written"),
         Err(e) => tracing::warn!(error = %e, "cannot write the local token file"),
     }
-    let actions = Arc::new(Actions::new(Arc::new(PlatformExecutor::new(platform))));
+    let plugin_cell = rustydeck_agent::plugins_api::Cell::default();
+    let actions = Arc::new(Actions::new(Arc::new(
+        rustydeck_agent::plugins_api::PluginExecutor::new(
+            Arc::new(PlatformExecutor::new(platform).with_hub(hub.clone())),
+            plugin_cell.clone(),
+        ),
+    )));
+    let plugins = rustydeck_agent::plugins_api::start(
+        &plugin_cell,
+        &opts.dir,
+        hub.clone(),
+        actions.clone(),
+        &supervisor,
+        opts.port,
+    );
+    let automation =
+        rustydeck_agent::automation::Automation::open(&opts.dir, hub.clone(), actions.clone());
+    let _rules_task =
+        rustydeck_agent::automation::runtime::spawn(automation.clone(), hub.clone(), &supervisor);
     let mut state = AppState::new(hub.clone(), supervisor.clone(), auth.clone(), ring)
+        .with_automation(automation.clone())
         .with_demo(opts.demo)
         .with_assets(assets.clone())
         .with_actions(actions.clone())
@@ -210,8 +236,15 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
             opts.apk.clone(),
         )));
     // Config files win over the built-in defaults published by `sources::start`.
+    if let Some(p) = &plugins {
+        state = state.with_plugins(p.manager.clone());
+    }
     match ConfigApi::open(&opts.dir, hub, actions) {
-        Ok(cfg) => state = state.with_config(cfg),
+        Ok(cfg) => {
+            let sink = automation.clone();
+            cfg.set_rules_hook(Box::new(move |v| sink.set_rules(v)));
+            state = state.with_config(cfg);
+        }
         Err(e) => tracing::error!(error = %e, "config is unavailable; the editor cannot save"),
     }
 

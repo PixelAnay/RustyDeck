@@ -13,6 +13,22 @@ data class Route(
     val host: String? = null
 ) {
     override fun toString() = "Route(url=$url)"
+
+    /** `usb` (adb reverse), `wifi` (a host of a paired PC) or `dev` (override or default, unpinned). */
+    val kind: String get() = when {
+        url == Routes.USB_URL -> "usb"
+        host != null -> "wifi"
+        else -> "dev"
+    }
+}
+
+/** What the panel shows about the link: `state` is idle, connecting, up or down. The host is null for USB and dev routes. */
+data class RouteInfo(val state: String, val kind: String? = null, val host: String? = null, val candidates: Int = 0) {
+    fun toJson(): org.json.JSONObject = org.json.JSONObject()
+        .put("state", state)
+        .put("kind", kind ?: org.json.JSONObject.NULL)
+        .put("host", host ?: org.json.JSONObject.NULL)
+        .put("candidates", candidates)
 }
 
 object Routes {
@@ -66,5 +82,8 @@ class Failover(private val baseMs: Long = 1_000, private val maxMs: Long = 30_00
     }
 
     fun succeeded() { failedCycles = 0 }
+
+    /** Forget the backoff: a new address was found, so the next connect should start at once. */
+    fun reset() { failedCycles = 0 }
 }
 

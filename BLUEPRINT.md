@@ -1483,6 +1483,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [ ] M6.6 Linux and macOS input adapters with capability flags (X11, Wayland, Accessibility).
 - [ ] M6.7 `processes`, `gpu`, `on-air`, `pc-apps`, `power` widgets.
 - [ ] M6.8 Capability reporting in the editor (badges, explanations).
+  - Agent side done for M6.3 (macro, cycle, toggle, number; launch/keys/text existed), M6.4 (mixer, udio.devices, udio.mic, actions), M6.7 (sys.procs, sys.gpu, sys.privacy, sys.apps, sys.power) and M6.8 (caps.details). Topics and payloads: docs/topics-m6.md. Not done: editor screens, widgets, Test button, Linux/macOS.
 
 ### M7. Automation
 - [ ] M7.1 Push store, webhook routes (local and Wi-Fi webhook router), `value` and `inbox` complete.
@@ -1490,6 +1491,10 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [ ] M7.3 Rules engine: model, event-driven evaluation, actions, cooldowns, while-active undo.
 - [ ] M7.4 Rules editor with plain-language sentences, Test, examples; `rules` widget; pause all.
 - [ ] M7.5 Webhooks screen with examples and received values.
+- Note (backend of M7.1 to M7.3 built, not ticked until the web side lands): push store, `/api` and `/hook` webhook
+  routes, `push.<key>`, `events`, `notify`, `inbox` and `rules.state` topics, and the `rd-rules` engine exist. Shapes
+  in `docs/topics-m7.md`. Security decision: the Wi-Fi listener gets `/hook/*`, off by default, webhook-key auth
+  (SECURITY.md).
 
 ### M8. Phone care
 - [ ] M8.1 Idle dim, night schedule, light sensor night, PC-locked night, AOD clock.
@@ -1521,6 +1526,8 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
       `forecast`, `image`, `stack`, `page-buttons`, `computers`, `phone-battery`.
 - [ ] M10.8 Appearance at three levels, theme editor, custom CSS, custom fonts.
 - [ ] M10.9 P1 templates.
+
+> Note (worker wD): the rd-integrations crate implements M10.1 to M10.6 (clients, topic payloads and action entry points, tested with mock servers). Agent-side wiring (Source and action registration, config loading) is still to do. Payloads: docs/topics-m10.md.
 
 ### M11. Release 1.0
 - [ ] M11.1 Release pipeline: all targets, checksums, minisign signature, provenance attestation.
@@ -1588,3 +1595,15 @@ change if revised.
 | macOS support | Later than Windows and Linux | Owner decision: macOS work (adapters, dmg, notarization) is deferred; keep code compiling on macOS in CI |
 | F-Droid distribution | Reach, trust | Open question after 1.0 |
 | Name "RustyDeck" is a working name | Rename cost grows over time | Keep the name in a few constants and docs; revisit before 1.0 |
+
+---
+Note (release worker, M5.7 and M11.1 to M11.6; checkboxes not changed): done in code or docs but unverified on GitHub
+or hardware. Choices that differ from the text above:
+- 18.5 update flow: the agent verifies a signed `latest.json` (minisign, prehashed) that carries the exe SHA-256, then the
+  exe's own `.minisig`, instead of `SHA256SUMS.minisig`. Rationale: one small signed file, no archive handling. The
+  update is opt-in and manual (`rustydeck-agent --update`) for now, not a daily check. It swaps the agent exe only.
+- Swap is rename-then-copy at startup (`rd-update`), not `self-replace`. Windows only.
+- 10.4 rotation: `crates/rustydeck-agent/src/rotate.rs`; no wire change; see `docs/certificate-rotation.md`. Editor route and
+  live listener restart are not wired.
+- Installer: Inno Setup (`tools/installer/rustydeck.iss`), not WiX. Signing plan: `docs/SIGNING.md`. Pages demo:
+  `.github/workflows/pages-demo.yml` (manual).

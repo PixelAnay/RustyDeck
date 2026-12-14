@@ -15,7 +15,10 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewGroup
 import android.view.View
 import android.view.WindowManager
 import android.webkit.RenderProcessGoneDetail
@@ -23,13 +26,23 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextClock
 import android.widget.TextView
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.os.Vibrator
+import android.os.VibrationEffect
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
 /** Single Activity: hosts the panel in a WebView and owns the agent connection. */
-class MainActivity : Activity(), BridgeHost {
+class MainActivity : Activity(), BridgeHost, CareSink {
     private var webView: WebView? = null
     private var relay: JsRelay? = null
     private var connection: AgentConnection? = null
@@ -42,7 +55,22 @@ class MainActivity : Activity(), BridgeHost {
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "rd-pair").apply { isDaemon = true } }
     private var pendingLink: PairLink? = null
     private var pageIsReady = false
-    private var night = false
+    private lateinit var care: CareController
+    private var stage: FrameLayout? = null
+    private var clockView: View? = null
+    private var careBrightness = -1
+    private var panelKeepOn = true
+    private var careKeepOn = true
+    private var swallowing = false
+    private var pinApplied = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var careLight: SensorEventListener? = null
+    private val careTick = object : Runnable {
+        override fun run() {
+            care.tick()
+            if (care.config.needsTick) mainHandler.postDelayed(this, TICK_MS)
+        }
+    }
     private var brightness = -1
     private var volumePaging = false
     private var sensorManager: SensorManager? = null
@@ -59,7 +87,12 @@ class MainActivity : Activity(), BridgeHost {
             load = { (settings.getString("crashes", "") ?: "").split(',').mapNotNull { it.toLongOrNull() } },
             save = { settings.edit().putString("crashes", it.joinToString(",")).apply() }
         )
+        care = CareController(settings, this, SystemClock::elapsedRealtime, ::minuteOfDay)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        registerReceiver(powerReceiver, android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        })
         registerReceiver(screenReceiver, android.content.IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -114,12 +147,26 @@ class MainActivity : Activity(), BridgeHost {
             }
         }
         val rel = JsRelay(view)
-        val conn = AgentConnection(rel, ::rememberGoodHost)
+        val conn = AgentConnection(rel, ::rememberGoodHost, ::agentState)
         relay = rel
         connection = conn
         view.addJavascriptInterface(Bridge(this), "RustyDeckNative")
         webView = view
-        setContentView(view)
+        val st = FrameLayout(this)
+        st.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val clock = TextClock(this).apply {
+            setBackgroundColor(Color.BLACK)
+            setTextColor(Color.parseColor("#8A8D93"))
+            gravity = Gravity.CENTER
+            textSize = 72f
+            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+            visibility = View.GONE
+            isClickable = true
+        }
+        st.addView(clock, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        stage = st
+        clockView = clock
+        setContentView(st)
         view.loadUrl("$ORIGIN/panel/index.html")
         takeDeepLink(intent)
     }
@@ -161,21 +208,39 @@ class MainActivity : Activity(), BridgeHost {
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
     // BridgeHost: connection.
-    override fun connectAgent() {
+    override fun connectAgent() = connectNow(false)
+
+    /** `immediate` skips the failover backoff: used when discovery found a new address while the link is down. */
+    private fun connectNow(immediate: Boolean) {
         // Debug builds only: any app can send this extra, and the route it names is not pinned.
         val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val intentUrl = DeepLink.overrideAllowed(debuggable, intent?.getStringExtra("agent"))
         val active = pairing.active()
         val token = active?.let { tokens.get(it.id) }
-        connection?.connect(Routes.candidates(intentUrl, pins.usbPin(), active, pins.deviceKey(), token))
+        connection?.connect(Routes.candidates(intentUrl, pins.usbPin(), active, pins.deviceKey(), token), immediate)
         if (active != null) ui { discovery().start() }
     }
 
     private fun discovery(): Discovery = discovery ?: Discovery(this) { f ->
         val pc = Mdns.match(pairing.list(), f) ?: return@Discovery
         val h = f.host
-        if (pc.hosts.firstOrNull() != h || pc.port != f.port) pairing.update(pc.id) { PcList.withHost(it, h, f.port) }
+        if (pc.hosts.firstOrNull() != h || pc.port != f.port) {
+            pairing.update(pc.id) { PcList.withHost(it, h, f.port) }
+            // A moved PC while the link is down: try the new address now instead of waiting out the backoff.
+            if (!care.agentUp && pc.id == pairing.active()?.id) connectNow(true)
+        }
     }.also { discovery = it }
+
+    private fun agentState(up: Boolean) {
+        val was = care.agentUp
+        care.agentUp = up
+        ui { if (up && !was && care.config.standby) care.wake() else care.tick() }
+    }
+
+    private fun minuteOfDay(): Int {
+        val c = java.util.Calendar.getInstance()
+        return c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
+    }
 
     private fun rememberGoodHost(route: Route) {
         val host = route.host ?: return
@@ -271,20 +336,22 @@ class MainActivity : Activity(), BridgeHost {
 
     override fun setBrightness(level: Int) { brightness = level; ui { applyBrightness() } }
 
-    override fun setNight(on: Boolean) { night = on; ui { applyBrightness() } }
+    override fun setNight(on: Boolean) { care.manualNight = on; ui { care.tick() } }
 
     private fun applyBrightness() {
         val lp = window.attributes
         lp.screenBrightness = when {
-            night -> 0.02f
+            careBrightness in 1..100 -> careBrightness / 100f
             brightness in 0..100 -> brightness / 100f
             else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
         window.attributes = lp
     }
 
-    override fun setKeepOn(on: Boolean) = ui {
-        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    override fun setKeepOn(on: Boolean) = ui { panelKeepOn = on; applyKeepOn() }
+
+    private fun applyKeepOn() {
+        if (panelKeepOn && careKeepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -296,6 +363,7 @@ class MainActivity : Activity(), BridgeHost {
     }
 
     override fun setPinned(on: Boolean) = ui {
+        settings.edit().putBoolean("pinned", on).apply()
         try {
             if (on) startLockTask() else stopLockTask()
         } catch (e: RuntimeException) {
@@ -303,8 +371,123 @@ class MainActivity : Activity(), BridgeHost {
         }
     }
 
-    /** Stored only; the launcher alias and boot start are not implemented yet. */
-    override fun setHomeApp(on: Boolean) { settings.edit().putBoolean("homeApp", on).apply() }
+    /**
+     * Turns the launcher alias on or off. Once on, Android offers RustyDeck as a home app; the user picks it
+     * (openSystemSettings("home")). Without a choice by the user nothing changes.
+     */
+    override fun setHomeApp(on: Boolean) {
+        settings.edit().putBoolean("homeApp", on).apply()
+        try {
+            packageManager.setComponentEnabledSetting(
+                ComponentName(packageName, "$packageName.HomeAlias"),
+                if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        } catch (e: RuntimeException) {
+            android.util.Log.w(TAG, "home alias not changed", e)
+        }
+    }
+
+    override fun setStartOnBoot(on: Boolean) { BootReceiver.set(settings, on) }
+
+    // BridgeHost: connection display, notifications, phone care.
+    override fun route(): JSONObject = (connection?.info ?: RouteInfo("idle")).toJson()
+
+    override fun vibrate(pattern: String): Boolean {
+        val p = Vibes.parse(pattern) ?: return false
+        val v = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return false
+        if (!v.hasVibrator()) return false
+        try {
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(p, -1))
+            else @Suppress("DEPRECATION") v.vibrate(p, -1)
+        } catch (e: RuntimeException) {
+            android.util.Log.w(TAG, "vibrate refused", e)
+            return false
+        }
+        return true
+    }
+
+    override fun wake() { ui { care.wake() } }
+
+    override fun careSettings(): JSONObject = care.config.toJson()
+
+    override fun setCareSettings(json: String): Boolean {
+        val c = CareConfig.fromJson(json, care.config) ?: return false
+        ui { care.update(c); syncCareLight(); scheduleCare() }
+        return true
+    }
+
+    override fun careState(): JSONObject = care.decision.toJson()
+
+    override fun setPcLocked(on: Boolean) { care.pcLocked = on; ui { care.tick() } }
+
+    private fun scheduleCare() {
+        mainHandler.removeCallbacks(careTick)
+        if (care.config.needsTick) mainHandler.postDelayed(careTick, TICK_MS)
+    }
+
+    /** The care light sensor is separate from the panel one (`sensors`): it only stores the last lux for the night rule. */
+    private fun syncCareLight() {
+        val mgr = sensorManager ?: (getSystemService(Context.SENSOR_SERVICE) as SensorManager).also { sensorManager = it }
+        if (!care.wantsLight) { stopCareLight(); care.lux = null; return }
+        if (careLight != null) return
+        val sensor = mgr.getDefaultSensor(Sensor.TYPE_LIGHT) ?: return
+        val l = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) { care.lux = e.values[0] }
+            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
+        }
+        careLight = l
+        mgr.registerListener(l, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun stopCareLight() {
+        careLight?.let { sensorManager?.unregisterListener(it) }
+        careLight = null
+    }
+
+    // CareSink.
+    override fun applyCare(brightnessPercent: Int, keepOn: Boolean, clock: Boolean) {
+        careBrightness = brightnessPercent
+        careKeepOn = keepOn
+        applyBrightness()
+        applyKeepOn()
+        clockView?.visibility = if (clock) View.VISIBLE else View.GONE
+    }
+
+    override fun applyBurnIn(dx: Int, dy: Int) {
+        stage?.translationX = dx.toFloat()
+        stage?.translationY = dy.toFloat()
+    }
+
+    override fun emitCare(json: String) =
+        runJs("window.rustydeck&&window.rustydeck.onCare&&window.rustydeck.onCare($json)")
+
+    override fun emitBatteryCare() =
+        runJs("window.rustydeck&&window.rustydeck.onBatteryCare&&window.rustydeck.onBatteryCare()")
+
+    /** Lights the screen for a few seconds; the keep-on flag then holds it. Needs the WAKE_LOCK permission. */
+    @Suppress("DEPRECATION") // SCREEN_BRIGHT_WAKE_LOCK with ACQUIRE_CAUSES_WAKEUP is the only way to wake the screen on API 21 to 26.
+    override fun wakeScreen() {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val lock = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "rustydeck:wake"
+            )
+            lock.acquire(3_000)
+        } catch (e: RuntimeException) {
+            android.util.Log.w(TAG, "wake refused", e)
+        }
+    }
+
+    /** Level and whether the phone is on power (any source). "Plugged" is used, not the charging status: some phones report not-charging at a battery-protection limit. */
+    override fun batteryState(): Pair<Int?, Boolean?> {
+        val i = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null to null
+        val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
+        return (if (level >= 0 && scale > 0) level * 100 / scale else null) to (if (plugged < 0) null else plugged != 0)
+    }
 
     override fun setVolumeKeysPaging(on: Boolean) {
         volumePaging = on
@@ -349,6 +532,7 @@ class MainActivity : Activity(), BridgeHost {
             "developer" -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
             "webview" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", "com.google.android.webview", null))
             "app" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            "home" -> Intent(Settings.ACTION_HOME_SETTINGS)
             else -> return false
         }
         ui {
@@ -362,6 +546,13 @@ class MainActivity : Activity(), BridgeHost {
         try { if (Build.VERSION.SDK_INT >= 26) android.webkit.WebView.getCurrentWebViewPackage()?.versionName ?: "" else "" }
         catch (e: RuntimeException) { "" }
 
+    private val powerReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            // Docking the phone wakes it from standby; pulling the cable lets the standby timer start.
+            if (i.action == Intent.ACTION_POWER_CONNECTED && care.config.standby) care.wake() else care.tick()
+        }
+    }
+
     private val screenReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val state = if (i.action == Intent.ACTION_SCREEN_OFF) "screen-off" else "screen-on"
@@ -374,13 +565,38 @@ class MainActivity : Activity(), BridgeHost {
     // Lifecycle, keys, immersive mode.
     override fun onResume() {
         super.onResume()
+        care.touch()
+        syncCareLight()
+        scheduleCare()
+        if (!pinApplied && settings.getBoolean("pinned", false)) {
+            pinApplied = true
+            try { startLockTask() } catch (e: RuntimeException) { android.util.Log.w(TAG, "screen pinning refused", e) }
+        }
         runJs("window.rustydeck&&window.rustydeck.onLifecycle&&window.rustydeck.onLifecycle('resumed')")
     }
 
     override fun onPause() {
         discovery?.stop()
+        mainHandler.removeCallbacks(careTick)
+        stopCareLight()
         runJs("window.rustydeck&&window.rustydeck.onLifecycle&&window.rustydeck.onLifecycle('paused')")
         super.onPause()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val action = ev.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) {
+            // The tap that wakes a dimmed screen or the clock must not press a widget underneath.
+            swallowing = care.swallowsTouch()
+            care.touch()
+        } else if (action == MotionEvent.ACTION_UP) {
+            care.touch()
+        }
+        if (swallowing) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) swallowing = false
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -416,6 +632,9 @@ class MainActivity : Activity(), BridgeHost {
 
     override fun onDestroy() {
         try { unregisterReceiver(screenReceiver) } catch (e: IllegalArgumentException) { /* never registered */ }
+        try { unregisterReceiver(powerReceiver) } catch (e: IllegalArgumentException) { /* never registered */ }
+        mainHandler.removeCallbacks(careTick)
+        stopCareLight()
         stopSensors()
         relay?.pageGone()
         connection?.shutdown()
@@ -427,6 +646,7 @@ class MainActivity : Activity(), BridgeHost {
 
     private companion object {
         const val TAG = "MainActivity"
+        const val TICK_MS = 5_000L
         const val SCAN_ACTION = "com.google.zxing.client.android.SCAN"
         const val REQ_QR = 41
         const val HOST = "appassets.androidplatform.net"
