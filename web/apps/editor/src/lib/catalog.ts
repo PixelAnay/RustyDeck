@@ -2,6 +2,7 @@
 // (web/apps/panel/src/widgets/registry.ts); `catalog.test.ts` keeps the two lists in step by name.
 import { t, type MessageKey } from './i18n';
 import type { Options } from './layout';
+import { moreManifests } from './catalog-more';
 
 export type Category = 'computer' | 'media' | 'time' | 'info' | 'control';
 export const categories: readonly Category[] = ['computer', 'media', 'time', 'info', 'control'];
@@ -67,7 +68,7 @@ export const METRIC_CHOICES: readonly Choice[] = [
   { value: 'sys.net.txBps', label: 'metric.net.tx' }
 ];
 
-export const manifests: readonly Manifest[] = [
+const baseManifests: readonly Manifest[] = [
   {
     type: 'clock',
     name: 'widget.clock.name',
@@ -246,6 +247,8 @@ export const manifests: readonly Manifest[] = [
     ]
   }
 ];
+
+export const manifests: readonly Manifest[] = [...baseManifests, ...moreManifests];
 
 const byType = new Map(manifests.map((m) => [m.type, m]));
 

@@ -2,6 +2,18 @@
   import Page from '../lib/Page.svelte';
   import { agent } from '../lib/agent.svelte';
   import { t } from '../lib/i18n';
+    import { CAPS_TOPIC, badgeFor, capName, explainText, parseCaps, widgetsAffected, type Capability } from '../lib/capabilities';
+    import { manifestOf } from '../lib/catalog';
+
+  let caps = $state<Capability[] | null>(null);
+  // The agent publishes what this computer can do on the caps topic. Nothing is polled.
+  $effect(() => {
+    if (agent.status !== 'ready') return;
+    return agent.hub.watch(CAPS_TOPIC, (view) => {
+      caps = parseCaps(view.data);
+    });
+  });
+  const affected = $derived(caps ? widgetsAffected(caps) : []);
 
   let checking = $state(false);
 
@@ -49,6 +61,42 @@
       {checking ? t('diagnostics.checking') : t('diagnostics.recheck')}
     </button>
   </section>
+
+  {#if agent.status === 'ready'}
+    <section class="group wide" aria-labelledby="caps-title">
+      <h2 id="caps-title">{t('cap.title')}</h2>
+      <p class="hint">{t('cap.lead')}</p>
+      {#if !caps}
+        <p class="hint" role="status">{t('auto.loading')}</p>
+      {:else}
+        <ul class="items">
+          {#each caps as cap (cap.id)}
+            {@const badge = badgeFor(cap)}
+            <li>
+              <div class="main">
+                <strong>{capName(cap.id)}</strong>
+                <span class="hint">{explainText(cap)}</span>
+              </div>
+              <span class="badge {badge.tone}">{t(badge.label)}</span>
+            </li>
+          {/each}
+        </ul>
+        {#if affected.length > 0}
+          <div class="stack">
+            <h3>{t('cap.affected')}</h3>
+            <ul class="items">
+              {#each affected as a (a.type + a.capability)}
+                <li>
+                  <span>{manifestOf(a.type) ? t(manifestOf(a.type)!.name) : a.type}</span>
+                  <span class="hint">{a.reason ?? capName(a.capability)}</span>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+      {/if}
+    </section>
+  {/if}
 </Page>
 
 <style>

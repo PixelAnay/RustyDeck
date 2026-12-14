@@ -148,3 +148,50 @@ describe('HubClient', () => {
     expect(sockets[0]!.sent.at(-1)).toEqual({ t: 'unsub', topics: ['b'] });
   });
 });
+
+describe('HubClient.act', () => {
+  it('opens the socket, sends the action once connected and resolves with the agent reply', async () => {
+    const { client, sockets } = rig();
+    const done = client.act('sc_mute', { value: 3 });
+    expect(sockets).toHaveLength(1);
+    sockets[0]!.open();
+    const sent = sockets[0]!.sent.find((m) => m.t === 'act');
+    expect(sent).toMatchObject({ t: 'act', action: 'sc_mute', args: { value: 3 } });
+    sockets[0]!.push({ t: 'res', req: sent!.req, ok: true });
+    expect(await done).toEqual({ ok: true, data: undefined });
+    expect(sockets[0]!.closed).toBe(true);
+  });
+
+  it('reports the code the agent refused with', async () => {
+    const { client, sockets } = rig();
+    const done = client.act('sc_x');
+    sockets[0]!.open();
+    const sent = sockets[0]!.sent.find((m) => m.t === 'act')!;
+    sockets[0]!.push({ t: 'res', req: sent.req, ok: false, error: { code: 'not_allowed', message: 'No.' } });
+    expect(await done).toEqual({ ok: false, code: 'not_allowed', message: 'No.' });
+  });
+
+  it('answers unreachable when the socket drops and timeout when no reply comes', async () => {
+    const a = rig();
+    const lost = a.client.act('sc_x');
+    a.sockets[0]!.open();
+    a.sockets[0]!.onclose?.();
+    expect(await lost).toMatchObject({ ok: false, code: 'unreachable' });
+    const b = rig();
+    const slow = b.client.act('sc_x', undefined, 50);
+    b.sockets[0]!.open();
+    b.timers.find((t) => t.ms === 50)!.fn();
+    expect(await slow).toMatchObject({ ok: false, code: 'timeout' });
+  });
+
+  it('keeps a watched socket open after the action finishes', async () => {
+    const { client, sockets } = rig();
+    client.watch('a', () => {});
+    sockets[0]!.open();
+    const done = client.act('sc_x');
+    const sent = sockets[0]!.sent.find((m) => m.t === 'act')!;
+    sockets[0]!.push({ t: 'res', req: sent.req, ok: true });
+    await done;
+    expect(sockets[0]!.closed).toBe(false);
+  });
+});

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { EditorState } from '../editor.svelte';
   import { t } from '../i18n';
-  import { templates } from '../templates';
+  import { allTemplates } from '../templates';
 
   let { ed }: { ed: EditorState } = $props();
 
@@ -55,7 +55,7 @@
     <button type="button" class="btn" aria-expanded={adding} aria-controls="page-templates" onclick={() => (adding = !adding)}>{t('pages.add')}</button>
     {#if adding}
       <ul id="page-templates" class="templates" aria-label={t('pages.templates')}>
-        {#each templates as tpl (tpl.id)}
+        {#each allTemplates as tpl (tpl.id)}
           <li>
             <button type="button" class="tpl" onclick={() => add(tpl.id, t(tpl.title))}>
               <span class="title">{t(tpl.name)}</span>

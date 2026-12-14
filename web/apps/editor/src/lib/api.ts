@@ -39,7 +39,7 @@ export class ApiError extends Error {
   readonly status: number;
   /** Stable machine code from the agent's error body, for example apk_missing. */
   readonly code: string | null;
-  /** The parsed error body, for extra fields such as eason, state or etryAfterSecs. */
+  /** The parsed error body, for extra fields such as reason, state or retryAfterSecs. */
   readonly body: Record<string, unknown> | null;
   constructor(message: string, status: number, code: string | null = null, body: Record<string, unknown> | null = null) {
     super(message);
@@ -81,8 +81,11 @@ export class UnauthorizedError extends Error {
 /** 409: the file changed since the editor read it. `current` holds the agent's latest copy when sent. */
 export class RevisionConflictError<T = unknown> extends Error {
   readonly current: Versioned<T> | null;
-  constructor(message: string, current: Versioned<T> | null) {
+  /** The raw error body, for endpoints that use 409 for something other than a revision. */
+  readonly body: Record<string, unknown> | null;
+  constructor(message: string, current: Versioned<T> | null, body: Record<string, unknown> | null = null) {
     super(message);
+    this.body = body;
     this.name = 'RevisionConflictError';
     this.current = current;
   }
@@ -249,11 +252,16 @@ export class ApiClient {
     return device;
   }
 
+  /** A JSON call to any agent route that is not a config section. Conflicts become ApiError (409). */
+  send(method: string, path: string, body?: unknown): Promise<unknown> {
+    return this.requestPlain(method, path, body);
+  }
+
   private async requestPlain(method: string, path: string, body?: unknown): Promise<unknown> {
     try {
       return await this.requestJson(method, path, body);
     } catch (error) {
-      if (error instanceof RevisionConflictError) throw new ApiError('Agent answered 409', 409);
+      if (error instanceof RevisionConflictError) throw new ApiError('Agent answered 409', 409, null, error.body);
       throw error;
     }
   }
@@ -271,7 +279,10 @@ export class ApiClient {
   ): Promise<unknown> {
     const headers: Record<string, string> = { Accept: 'application/json', ...extraHeaders };
     const init: RequestInit = { method, headers, credentials: 'same-origin' };
-    if (body !== undefined) {
+    if (body instanceof Blob) {
+      headers['Content-Type'] = body.type || 'application/octet-stream';
+      init.body = body;
+    } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
     }
@@ -286,20 +297,21 @@ export class ApiClient {
     const parsed = await readBody(response);
 
     if (response.ok) return parsed;
-    if (response.status === 401 || response.status === 403) {
+    const code = errorCode(parsed);
+    // A 403 that names not_allowed is the agent refusing one action, not an ended session.
+    if (response.status === 401 || (response.status === 403 && code !== 'not_allowed')) {
       throw new UnauthorizedError(`Agent answered ${response.status}`);
     }
-    const code = errorCode(parsed);
     if (code !== null) {
       throw new ApiError(`Agent answered ${response.status} (${code})`, response.status, code, parsed as Record<string, unknown>);
     }
     if (response.status === 409) {
-      throw new RevisionConflictError('Revision conflict', parseVersioned(parsed));
+      throw new RevisionConflictError('Revision conflict', parseVersioned(parsed), isRecord(parsed) ? parsed : null);
     }
     if (response.status === 502 || response.status === 503 || response.status === 504) {
       throw new AgentUnavailableError(`Agent answered ${response.status}`);
     }
-    throw new ApiError(`Agent answered ${response.status}`, response.status);
+    throw new ApiError(`Agent answered ${response.status}`, response.status, null, isRecord(parsed) ? parsed : null);
   }
 }
 

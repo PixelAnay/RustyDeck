@@ -23,6 +23,9 @@ export interface TopicView {
   gone: string | null;
 }
 
+/** What an `act` came back with: the agent's `res` message, or a local failure code (`unreachable`, `timeout`). */
+export type ActResult = { ok: true; data?: unknown } | { ok: false; code: string; message: string };
+
 export interface Timers {
   set(fn: () => void, ms: number): number;
   clear(id: number): void;
@@ -49,8 +52,8 @@ export function applyMergePatch(target: unknown, patch: unknown): unknown {
 const BACKOFF_MS = [500, 1000, 2000, 4000, 8000] as const;
 
 const browserTimers: Timers = {
-  set: (fn, ms) => window.setTimeout(fn, ms),
-  clear: (id) => window.clearTimeout(id)
+  set: (fn, ms) => globalThis.setTimeout(fn, ms) as unknown as number,
+  clear: (id) => globalThis.clearTimeout(id)
 };
 
 interface Entry {
@@ -66,6 +69,9 @@ export class HubClient {
   private readonly gone = new Map<string, string>();
   private attempt = 0;
   private retryTimer: number | null = null;
+  private nextReq = 1;
+  private readonly pending = new Map<number, { done: (r: ActResult) => void; timer: number }>();
+  private outbox: ClientMsg[] = [];
 
   constructor(
     private readonly open: () => SocketLike,
@@ -94,8 +100,40 @@ export class HubClient {
         this.gone.delete(topic);
         if (this.status === 'live') this.send({ t: 'unsub', topics: [topic] });
       }
-      if (this.watchers.size === 0) this.shutdown();
+      if (this.watchers.size === 0 && this.pending.size === 0) this.shutdown();
     };
+  }
+
+  /**
+   * Runs one action on the agent (`act` then `res`). The socket opens when needed and closes again when nothing else
+   * watches. Never rejects: a failure is a result with a code.
+   */
+  act(action: string, args?: unknown, timeoutMs = 10_000): Promise<ActResult> {
+    return new Promise((resolve) => {
+      const req = this.nextReq;
+      this.nextReq += 1;
+      const finish = (result: ActResult): void => {
+        const entry = this.pending.get(req);
+        if (!entry) return;
+        this.pending.delete(req);
+        this.timers.clear(entry.timer);
+        if (this.watchers.size === 0 && this.pending.size === 0) this.shutdown();
+        resolve(result);
+      };
+      const timer = this.timers.set(() => finish({ ok: false, code: 'timeout', message: '' }), timeoutMs);
+      this.pending.set(req, { done: finish, timer });
+      const msg: ClientMsg = args === undefined ? { t: 'act', req, action } : { t: 'act', req, action, args };
+      if (this.socket !== null && this.status === 'live') this.send(msg);
+      else {
+        this.outbox.push(msg);
+        if (this.socket === null && this.retryTimer === null) this.connect();
+      }
+    });
+  }
+
+  private failPending(code: string): void {
+    for (const entry of [...this.pending.values()]) entry.done({ ok: false, code, message: '' });
+    this.outbox = [];
   }
 
   private view(topic: string): TopicView {
@@ -137,8 +175,11 @@ export class HubClient {
       if (this.socket !== socket) return;
       this.attempt = 0;
       this.send({ t: 'hello', proto: PROTO, client: { kind: 'editor' } });
-      this.send({ t: 'sub', topics: [...this.watchers.keys()].map((topic) => ({ topic })) });
+      if (this.watchers.size > 0) this.send({ t: 'sub', topics: [...this.watchers.keys()].map((topic) => ({ topic })) });
       this.setStatus('live');
+      const queued = this.outbox;
+      this.outbox = [];
+      for (const msg of queued) this.send(msg);
     };
     socket.onmessage = (ev) => {
       if (this.socket === socket) this.handle(ev.data);
@@ -152,6 +193,7 @@ export class HubClient {
       } catch {
         // Already closed.
       }
+      this.failPending('unreachable');
       if (this.watchers.size > 0) this.scheduleRetry();
     };
     socket.onclose = lost;
@@ -170,6 +212,7 @@ export class HubClient {
   }
 
   private shutdown(): void {
+    this.failPending('unreachable');
     if (this.retryTimer !== null) this.timers.clear(this.retryTimer);
     this.retryTimer = null;
     const socket = this.socket;
@@ -220,6 +263,12 @@ export class HubClient {
         this.entries.delete(msg.topic);
         this.gone.set(msg.topic, msg.reason);
         this.notify(msg.topic);
+        return;
+      }
+      case 'res': {
+        const entry = this.pending.get(msg.req);
+        if (!entry) return;
+        entry.done(msg.ok ? { ok: true, data: msg.data } : { ok: false, code: msg.error?.code ?? 'failed', message: msg.error?.message ?? '' });
         return;
       }
       case 'bye': {

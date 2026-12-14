@@ -3,15 +3,26 @@ import { categories, filterCatalog, fold, initialOptions, manifestOf, manifests,
 import { t } from './i18n';
 import { templates } from './templates';
 import { findConflicts } from '@rustydeck/grid';
+import { PLANNED_TYPES } from './catalog-more';
 import registrySource from '../../../panel/src/widgets/registry.ts?raw';
 
 const names = (q: string, category: Parameters<typeof filterCatalog>[1]['category'] = 'all') =>
   filterCatalog(manifests, { query: q, category }).map((m) => m.type);
 
 describe('catalog', () => {
-  it('lists exactly the widget types the panel registry defines', () => {
-    const registered = [...registrySource.matchAll(/type: '([a-z-]+)'/g)].map((m) => m[1]).sort();
-    expect(manifests.map((m) => m.type).sort()).toEqual(registered);
+  it('lists every widget type the panel registry defines', () => {
+    const registered = [...registrySource.matchAll(/type: '([a-z-]+)'/g)].map((m) => m[1]);
+    expect(registered.filter((type) => !manifests.some((m) => m.type === type))).toEqual([]);
+  });
+
+  it('lists a type the panel does not register yet only while it is planned', () => {
+    const registered = new Set([...registrySource.matchAll(/type: '([a-z-]+)'/g)].map((m) => m[1]));
+    const extra = manifests.map((m) => m.type).filter((type) => !registered.has(type));
+    expect(extra.filter((type) => !PLANNED_TYPES.includes(type))).toEqual([]);
+  });
+
+  it('has one manifest per type', () => {
+    expect(new Set(manifests.map((m) => m.type)).size).toBe(manifests.length);
   });
 
   it('has a name, a description and a sane size for every widget', () => {
@@ -35,7 +46,7 @@ describe('catalog', () => {
 describe('search', () => {
   it('returns everything for an empty query and narrows by category', () => {
     expect(names('')).toHaveLength(manifests.length);
-    expect(names('', 'media').sort()).toEqual(['now-playing', 'volume']);
+    expect(names('', 'media').sort()).toEqual(['audio-mixer', 'now-playing', 'volume']);
   });
 
   it('matches name, type id and keywords, ignoring case and accents', () => {

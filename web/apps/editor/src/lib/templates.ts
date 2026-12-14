@@ -3,6 +3,7 @@
 // plugins) are not here yet. Positions are on the 12 x 6 landscape grid; 'templates.test.ts' checks every entry.
 import type { MessageKey } from './i18n';
 import type { WidgetSeed } from './layout';
+import { moreTemplates } from './templates-more';
 
 export interface PageTemplate {
   id: string;
@@ -10,6 +11,8 @@ export interface PageTemplate {
   description: MessageKey;
   /** Default page title. */
   title: MessageKey;
+  /** Plugin ids whose widgets this page uses. Empty or missing means it works without plugins. */
+  requires?: readonly string[];
   widgets: readonly WidgetSeed[];
 }
 
@@ -72,6 +75,9 @@ export const templates: readonly PageTemplate[] = [
   }
 ];
 
+/** Every template, for the Add page menu. The first-run and empty-page lists stay with the P0 	emplates. */
+export const allTemplates: readonly PageTemplate[] = [...templates, ...moreTemplates];
+
 export function findTemplate(id: string): PageTemplate | undefined {
-  return templates.find((t) => t.id === id);
+  return allTemplates.find((t) => t.id === id);
 }

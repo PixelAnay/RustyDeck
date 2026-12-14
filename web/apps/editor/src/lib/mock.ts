@@ -1,6 +1,7 @@
 import type { FetchFn } from './api';
 import type { SocketLike } from './hub';
 import { PAIRED_TOPIC, type PairedDevice, type PairingResult, type PairKind, type PairingStart, type WifiStatus } from './pairing';
+import { createAutomationMock, DEMO_CAPS, type AutomationMock } from './mock-automation';
 import { USB_TOPIC, type UsbDevice } from './usb';
 
 // An in-memory stand-in for the agent, used when the user chooses "Preview with demo data" and in unit tests.
@@ -45,6 +46,8 @@ export interface MockAgent {
   paired: () => PairedDevice[];
   /** The Wi-Fi state as the agent holds it. */
   wifi: () => WifiStatus;
+  /** Shortcut test log and push values for the automation screens. */
+  automation: AutomationMock;
 }
 
 const DEMO_FINGERPRINT = '3f9a1c7e5b2d4a60918c7e5d3b1f0a2c4e6d8b0a1c3e5f7092b4d6f8a0c2e4a6';
@@ -80,6 +83,10 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
       ]
     }
   });
+  store.set('actions', { revision: 1, data: { actions: [] } });
+  store.set('rules', { revision: 1, data: { rules: [] } });
+  store.set('appearance', { revision: 1, data: { schema: 1, profile: {}, pages: {}, widgets: {} } });
+  store.set('themes', { revision: 1, data: { schema: 1, themes: [] } });
   store.set('settings', { revision: 1, data: { schema: 1, onboarded: options.onboarded ?? true } });
 
   let devices: UsbDevice[] = options.devices ?? [demoPhone()];
@@ -92,6 +99,7 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
   const clock = options.now ?? (() => Date.now());
   let paired: PairedDevice[] = options.paired ?? [];
   let pairedRev = 1;
+  let rulesRev = 1;
   let wifi: WifiStatus = {
     enabled: false,
     running: false,
@@ -202,7 +210,15 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
     }
 
     send(raw: string): void {
-      const msg = JSON.parse(raw) as { t: string; topics?: Array<{ topic: string } | string> };
+      const msg = JSON.parse(raw) as { t: string; req?: number; action?: string; args?: unknown; topics?: Array<{ topic: string } | string> };
+      if (msg.t === 'act' && typeof msg.req === 'number') {
+        const outcome = automation.act(String(msg.action ?? ''), msg.args);
+        const reply = outcome.ok
+          ? { t: 'res', req: msg.req, ok: true }
+          : { t: 'res', req: msg.req, ok: false, error: { code: outcome.code, message: outcome.message } };
+        setTimeout(() => this.open && this.onmessage?.({ data: JSON.stringify(reply) }), 0);
+        return;
+      }
       if (msg.t === 'unsub') {
         for (const topic of msg.topics ?? []) this.subscribed.delete(typeof topic === 'string' ? topic : topic.topic);
         return;
@@ -213,6 +229,8 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
         this.subscribed.add(topic);
         if (topic === USB_TOPIC) setTimeout(() => this.snap(USB_TOPIC, rev, devices), 0);
         if (topic === PAIRED_TOPIC) setTimeout(() => this.snap(PAIRED_TOPIC, pairedRev, paired), 0);
+        if (topic === 'caps') setTimeout(() => this.snap('caps', 1, DEMO_CAPS), 0);
+        if (topic === 'rules.state') setTimeout(() => this.snap('rules.state', rulesRev, automation.rulesState()), 0);
       }
     }
 
@@ -301,6 +319,18 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
     return json(404, { error: 'not found' });
   }
 
+  const automation = createAutomationMock(
+    clock,
+    () => {
+      rulesRev += 1;
+      for (const s of sockets) s.snap('rules.state', rulesRev, automation.rulesState());
+    },
+    () => {
+      const list = (store.get('actions')?.data as { actions?: unknown } | undefined)?.actions;
+      if (!Array.isArray(list)) return [];
+      return list.flatMap((a: unknown) => (typeof a === 'object' && a !== null && typeof (a as { id?: unknown }).id === 'string' ? [(a as { id: string }).id] : []));
+    }
+  );
   const handler: FetchFn = async (input, init) => {
     const method = (init?.method ?? 'GET').toUpperCase();
     const url = new URL(input, 'http://demo.invalid');
@@ -328,6 +358,9 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
     if (url.pathname.startsWith('/api/devices') || url.pathname.startsWith('/api/pairing') || url.pathname === '/api/wifi') {
       return pairingRoutes(url.pathname, method, init);
     }
+
+    const extra = automation.handle(url.pathname, method, init);
+    if (extra) return extra;
 
     const prefix = '/api/config/';
     if (url.pathname.startsWith(prefix)) {
@@ -363,6 +396,7 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
       updateDevice(id, (d) => ({ ...d, online, lastSeen: online ? clock() : d.lastSeen }));
     },
     paired: () => paired,
-    wifi: () => wifi
+    wifi: () => wifi,
+    automation
   };
 }

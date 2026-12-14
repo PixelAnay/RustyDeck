@@ -3,6 +3,25 @@
   import { THEME_PREFS } from '../lib/theme';
   import { theme } from '../lib/theme.svelte';
   import { t, type MessageKey } from '../lib/i18n';
+  import { agent } from '../lib/agent.svelte';
+  import { loadFonts } from '../lib/automation-api';
+  import type { FontEntry } from '../lib/appearance';
+  import AppearanceSection from '../lib/appearance/AppearanceSection.svelte';
+  import ThemesSection from '../lib/appearance/ThemesSection.svelte';
+  import FontsPanel from '../lib/appearance/FontsPanel.svelte';
+
+  let fonts = $state<FontEntry[]>([]);
+  async function refreshFonts(): Promise<void> {
+    try {
+      fonts = await loadFonts(agent.api);
+    } catch {
+      // A list that cannot be read leaves the built-in fonts as the only choices.
+      fonts = [];
+    }
+  }
+  $effect(() => {
+    if (agent.status === 'ready') void refreshFonts();
+  });
 
   const labels: Record<(typeof THEME_PREFS)[number], MessageKey> = {
     system: 'theme.system',
@@ -31,6 +50,13 @@
     </div>
     <p class="help">{t('settings.theme.help')}</p>
   </fieldset>
+  {#if agent.status === 'ready'}
+    <AppearanceSection {fonts} />
+    <ThemesSection />
+    <FontsPanel {fonts} onchange={refreshFonts} />
+  {:else}
+    <p class="help">{t('settings.needsAgent')}</p>
+  {/if}
   <p class="help">{t('settings.planned')}</p>
 </Page>
 
