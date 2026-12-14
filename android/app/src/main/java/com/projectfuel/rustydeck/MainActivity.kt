@@ -37,6 +37,9 @@ class MainActivity : Activity(), BridgeHost {
     private lateinit var guard: RendererGuard
     override lateinit var pairing: PairingStore
     private lateinit var pins: PinStore
+    private lateinit var tokens: TokenStore
+    private var discovery: Discovery? = null
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "rd-pair").apply { isDaemon = true } }
     private var night = false
     private var brightness = -1
     private var volumePaging = false
@@ -49,6 +52,7 @@ class MainActivity : Activity(), BridgeHost {
         settings = getSharedPreferences("shell", Context.MODE_PRIVATE)
         pairing = PairingStore(this)
         pins = PinStore(this)
+        tokens = TokenStore(this)
         guard = RendererGuard(
             load = { (settings.getString("crashes", "") ?: "").split(',').mapNotNull { it.toLongOrNull() } },
             save = { settings.edit().putString("crashes", it.joinToString(",")).apply() }
@@ -107,7 +111,7 @@ class MainActivity : Activity(), BridgeHost {
             }
         }
         val rel = JsRelay(view)
-        val conn = AgentConnection(rel)
+        val conn = AgentConnection(rel, ::rememberGoodHost)
         relay = rel
         connection = conn
         view.addJavascriptInterface(Bridge(this), "RustyDeckNative")
@@ -126,7 +130,83 @@ class MainActivity : Activity(), BridgeHost {
     // BridgeHost: connection.
     override fun connectAgent() {
         val intentUrl = intent?.getStringExtra("agent")
-        connection?.connect(Routes.resolve(intentUrl, pins.usbPin(), pairing.active(), pins.deviceKey()))
+        val active = pairing.active()
+        val token = active?.let { tokens.get(it.id) }
+        connection?.connect(Routes.candidates(intentUrl, pins.usbPin(), active, pins.deviceKey(), token))
+        if (active != null) ui { discovery().start() }
+    }
+
+    private fun discovery(): Discovery = discovery ?: Discovery(this) { f ->
+        val pc = Mdns.match(pairing.list(), f) ?: return@Discovery
+        val h = f.host
+        if (pc.hosts.firstOrNull() != h || pc.port != f.port) pairing.update(pc.id) { PcList.withHost(it, h, f.port) }
+    }.also { discovery = it }
+
+    private fun rememberGoodHost(route: Route) {
+        val host = route.host ?: return
+        val pc = pairing.list().firstOrNull { it.fp == route.pin } ?: return
+        if (pc.lastGood != host) pairing.update(pc.id) { PcList.withLastGood(it, host) }
+    }
+
+    // BridgeHost: pairing.
+    override fun pair(link: PairLink) {
+        runJs("window.rustydeck&&window.rustydeck.onPair&&window.rustydeck.onPair('pairing','')")
+        val client = PairClient(Build.MODEL, Build.VERSION.SDK_INT, "0.1.0")
+        worker.execute {
+            val result = try { claimAndStore(client, link) } catch (e: RuntimeException) {
+                android.util.Log.w(TAG, "pairing failed: " + e.javaClass.simpleName)
+                PairResult.Failed(PairFailure.UNREACHABLE)
+            }
+            when (result) {
+                is PairResult.Paired -> {
+                    runJs("window.rustydeck&&window.rustydeck.onPair&&window.rustydeck.onPair('paired','${result.pcId}')")
+                    connectAgent()
+                }
+                is PairResult.Failed -> runJs("window.rustydeck&&window.rustydeck.onPair&&window.rustydeck.onPair('failed','${result.why.name}')")
+            }
+        }
+    }
+
+    private fun claimAndStore(client: PairClient, link: PairLink): PairResult {
+        val granted = when (val o = client.claim(link)) {
+            is ClaimOutcome.Fail -> return PairResult.Failed(o.why)
+            is ClaimOutcome.Ok -> o
+        }
+        // The agent echoing a different certificate pin than the QR code means this is not the PC we scanned.
+        val echoed = granted.granted.pin
+        if (echoed != null && echoed != link.fp) return PairResult.Failed(PairFailure.CERT_MISMATCH)
+        val id = PcList.idFor(link.fp)
+        if (!tokens.put(id, granted.granted.token)) return PairResult.Failed(PairFailure.STORAGE)
+        pairing.add(link)
+        pairing.update(id) { PcList.withLastGood(it, granted.host) }
+        pairing.setActive(id)
+        return PairResult.Paired(id, granted.host)
+    }
+
+    override fun forgetPc(id: String): Boolean {
+        if (!pairing.remove(id)) return false
+        tokens.remove(id)
+        connectAgent()
+        return true
+    }
+
+    /** Hands off to an installed scanner (ZXing-compatible `SCAN` intent). No camera permission is needed here. */
+    override fun startQrScan(): Boolean {
+        val scan = Intent(SCAN_ACTION).putExtra("SCAN_MODE", "QR_CODE_MODE").putExtra("SAVE_HISTORY", false)
+        if (packageManager.resolveActivity(scan, 0) == null) return false
+        ui {
+            try { startActivityForResult(scan, REQ_QR) }
+            catch (e: android.content.ActivityNotFoundException) { android.util.Log.i(TAG, "scanner vanished") }
+        }
+        return true
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_QR || resultCode != RESULT_OK) return
+        val link = PairLink.parse(data?.getStringExtra("SCAN_RESULT"))?.takeIf { it.code.isNotEmpty() }
+        if (link == null) runJs("window.rustydeck&&window.rustydeck.onPair&&window.rustydeck.onPair('failed','BAD_LINK')") else pair(link)
     }
 
     override fun send(json: String) { connection?.send(json) }
@@ -260,6 +340,7 @@ class MainActivity : Activity(), BridgeHost {
     }
 
     override fun onPause() {
+        discovery?.stop()
         runJs("window.rustydeck&&window.rustydeck.onLifecycle&&window.rustydeck.onLifecycle('paused')")
         super.onPause()
     }
@@ -300,12 +381,16 @@ class MainActivity : Activity(), BridgeHost {
         stopSensors()
         relay?.pageGone()
         connection?.shutdown()
+        discovery?.stop()
+        worker.shutdownNow()
         webView?.destroy()
         super.onDestroy()
     }
 
     private companion object {
         const val TAG = "MainActivity"
+        const val SCAN_ACTION = "com.google.zxing.client.android.SCAN"
+        const val REQ_QR = 41
         const val HOST = "appassets.androidplatform.net"
         const val ORIGIN = "https://$HOST"
     }

@@ -1,4 +1,4 @@
-package com.projectfuel.rustydeck
+﻿package com.projectfuel.rustydeck
 
 import android.webkit.JavascriptInterface
 import org.json.JSONArray
@@ -24,6 +24,9 @@ interface BridgeHost {
     fun deviceInfo(): JSONObject
     fun openSystemSettings(kind: String): Boolean
     val pairing: PairingStore
+    fun pair(link: PairLink)
+    fun startQrScan(): Boolean
+    fun forgetPc(id: String): Boolean
 }
 
 /**
@@ -51,14 +54,14 @@ class Bridge(private val host: BridgeHost) {
     @JavascriptInterface fun deviceInfo(): String = host.deviceInfo().toString()
     @JavascriptInterface fun openSystemSettings(kind: String): Boolean = host.openSystemSettings(kind)
 
-    // Paired computers.
+    // Paired computers. Results of pairing arrive through window.rustydeck.onPair(state, detail).
     @JavascriptInterface
     fun pcs(): String {
         val active = host.pairing.active()?.id
         val arr = JSONArray()
         for (p in host.pairing.list()) {
             arr.put(JSONObject().put("id", p.id).put("name", p.name).put("checkCode", Pins.checkCode(p.fp))
-                .put("current", p.id == active))
+                .put("hosts", JSONArray(p.hosts)).put("current", p.id == active))
         }
         return arr.toString()
     }
@@ -70,19 +73,31 @@ class Bridge(private val host: BridgeHost) {
         return ok
     }
 
-    /** Stores the PC and its pin. The pairing-code claim over HTTPS is not implemented yet. */
+    /** Parses the link and starts the claim in the background. False means the link is unusable (no claim started). */
     @JavascriptInterface
     fun pairFromLink(link: String): Boolean {
-        val parsed = PairLink.parse(link) ?: return false
-        val pc = host.pairing.add(parsed)
-        host.pairing.setActive(pc.id)
+        val parsed = PairLink.parse(link)?.takeIf { it.code.isNotEmpty() } ?: return false
+        host.pair(parsed)
         return true
     }
 
+    /** Opens an installed QR scanner app. False when none is installed: the panel offers paste instead. */
+    @JavascriptInterface fun startQrScan(): Boolean = host.startQrScan()
+
+    /** Manual host entry for a paired PC (a name, an IPv4 or IPv6 address). The pin still has to match. */
+    @JavascriptInterface
+    fun addPcHost(id: String, hostName: String): Boolean {
+        val h = hostName.trim()
+        if (!PairLink.isHost(h)) return false
+        if (host.pairing.find(id) == null) return false
+        host.pairing.update(id) { PcList.withHost(it, h) }
+        return true
+    }
+
+    @JavascriptInterface fun forgetPc(id: String): Boolean = host.forgetPc(id)
+
     // Not implemented yet; they report false so the panel can hide the control.
-    @JavascriptInterface fun startQrScan(): Boolean = false
     @JavascriptInterface fun wakePc(id: String): Boolean = false
     @JavascriptInterface fun updateApp(): Boolean = false
 }
-
 

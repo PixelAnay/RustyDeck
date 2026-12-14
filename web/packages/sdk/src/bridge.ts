@@ -18,6 +18,8 @@ export const BRIDGE_METHODS = [
   'pcs',
   'selectPc',
   'pairFromLink',
+  'addPcHost',
+  'forgetPc',
   'startQrScan',
   'wakePc',
   'updateApp',
@@ -30,7 +32,8 @@ export const BRIDGE_CALLBACKS = [
   'onKey',
   'onBack',
   'onSensor',
-  'onUpdate'
+  'onUpdate',
+  'onPair'
 ] as const;
 
 /**
@@ -69,6 +72,8 @@ export interface PcInfo {
   id: string;
   name: string;
   current: boolean;
+  checkCode?: string;
+  hosts?: string[];
 }
 
 /** Methods that return a value return JSON text, because `@JavascriptInterface` methods can only return primitives. */
@@ -87,8 +92,12 @@ export interface PhoneBridge {
   deviceInfo(): DeviceInfo;
   pcs(): PcInfo[];
   selectPc(id: string): void;
-  pairFromLink(link: string): void;
-  startQrScan(): void;
+  /** Returns false when the link is unusable. Otherwise the claim runs in the background and 'onPair' reports the result. */
+  pairFromLink(link: string): boolean;
+  addPcHost(id: string, host: string): boolean;
+  forgetPc(id: string): boolean;
+  /** Returns false when no scanner app is installed. A scanned link is handled like 'pairFromLink'. */
+  startQrScan(): boolean;
   wakePc(id: string): void;
   updateApp(): void;
   openSystemSettings(kind: SystemSettingsKind): void;
@@ -100,6 +109,8 @@ export interface BridgeCallbacks {
   onBack(): void;
   onSensor(kind: 'light' | 'proximity', value: number): void;
   onUpdate(state: 'available' | 'downloading' | 'ready' | 'none'): void;
+  /** detail is the PC id when paired, otherwise a PairFailure name such as CODE_REJECTED. */
+  onPair(state: 'pairing' | 'paired' | 'failed', detail: string): void;
 }
 
 declare global {

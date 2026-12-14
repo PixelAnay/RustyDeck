@@ -134,8 +134,8 @@ describe('bridge definition', () => {
     for (const list of [BRIDGE_METHODS, BRIDGE_CALLBACKS, TRANSPORT_METHODS]) expect(new Set(list).size).toBe(list.length);
   });
   it('lists the v1 methods from the blueprint', () => {
-    expect(BRIDGE_METHODS.length).toBe(18);
-    expect(BRIDGE_CALLBACKS).toEqual(['onLifecycle', 'onKey', 'onBack', 'onSensor', 'onUpdate']);
+    expect(BRIDGE_METHODS.length).toBe(20);
+    expect(BRIDGE_CALLBACKS).toEqual(['onLifecycle', 'onKey', 'onBack', 'onSensor', 'onUpdate', 'onPair']);
   });
 });
 

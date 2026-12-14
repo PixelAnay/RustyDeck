@@ -16,7 +16,7 @@ class RoutesTest {
     }
 
     @Test fun pairedPcUsesFirstHostAndPin() {
-        assertEquals(Route("wss://192.168.1.5:47601/ws", fp), Routes.resolve(null, null, pc))
+        assertEquals(Route("wss://192.168.1.5:47601/ws", fp, host = "192.168.1.5"), Routes.resolve(null, null, pc))
     }
 
     @Test fun ipv6HostIsBracketed() {
