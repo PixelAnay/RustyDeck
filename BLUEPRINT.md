@@ -1450,14 +1450,14 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M3.10 End-to-end on the owner's phone: plug in, panel shows live CPU. Measure APK size.
 
 ### M4. Editor v1 and onboarding
-- [ ] M4.1 (learn) Editor shell: routes, theme following the system, local session bootstrap.
+- [x] M4.1 (learn) Editor shell: routes, theme following the system, local session bootstrap.
 - [x] M4.2 Config REST endpoints with revisions; editor data layer.
-- [ ] M4.3 Canvas with drag, resize, swap, keyboard operations; shared grid package.
-- [ ] M4.4 Live preview iframe with postMessage overrides and live data.
-- [ ] M4.5 Widget catalog from manifests with one search, categories and needs badges.
-- [ ] M4.6 Inspector with generated option forms (basic and advanced).
-- [ ] M4.7 Instant apply, undo/redo, version history and restore.
-- [ ] M4.8 Pages list: add from template, rename, reorder, hide, delete with undo.
+- [x] M4.3 Canvas with drag, resize, swap, keyboard operations; shared grid package.
+- [x] M4.4 Live preview iframe with postMessage overrides and live data.
+- [x] M4.5 Widget catalog from manifests with one search, categories and needs badges.
+- [x] M4.6 Inspector with generated option forms (basic and advanced).
+- [x] M4.7 Instant apply, undo/redo, version history and restore.
+- [x] M4.8 Pages list: add from template, rename, reorder, hide, delete with undo.
 - [ ] M4.9 Onboarding flow (section 14.3) with live USB checklist and app install over adb.
 - [x] M4.10 Tray icon on Windows with menu (section 7.8); startup error dialog.
 - [ ] M4.11 P0 templates.
