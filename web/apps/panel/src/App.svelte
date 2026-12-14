@@ -12,13 +12,13 @@
   import { createIdleReturn } from './shell/gesture';
   import { createHints } from './shell/hint';
 
-  let { session, deps, demo = false }: { session: Session; deps: PanelDeps; demo?: boolean } = $props();
+  let { session, deps, demo = false, preview = false }: { session: Session; deps: PanelDeps; demo?: boolean; preview?: boolean } = $props();
   const t = deps.i18n.t;
 
   const status = useStore(session.status);
   const lastSeen = useStore(session.lastSeen);
   const layoutTopic = useStore(session.topic<unknown>('layout'));
-  const layout = $derived(normalizeLayout(layoutTopic.value.value));
+  const layout = $derived(normalizeLayout(layoutTopic.value.value, { keepHidden: preview }));
 
   const hints = createHints();
   const hint = useStore(hints.current);
@@ -115,7 +115,8 @@
     const s = layoutTopic.value;
     if (s.status === 'error' || (s.status === 'unavailable' && s.reason !== 'needs_setup')) return t('shell.layoutError');
     if (layout && layout.pages.length === 0) return t('shell.noPages');
-    if (s.status === 'loading') return offline ? t('shell.layoutMissing') : t('shell.layoutLoading');
+    if (offline) return t('shell.layoutOffline');
+    if (s.status === 'loading') return t('shell.layoutLoading');
     return t('shell.layoutMissing');
   });
 </script>
@@ -147,7 +148,7 @@
   .banner { display: flex; align-items: center; gap: var(--space-3); margin: var(--edge) var(--edge) 0; padding: var(--space-3) var(--space-4);
     background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--radius-control); font-size: var(--fs-body); }
   .banner :global(.icon) { color: var(--crit); }
-  .demo { position: absolute; top: 2px; inset-inline-end: var(--edge); z-index: 5; font-size: var(--fs-micro); font-weight: 500; color: var(--text-muted); pointer-events: none; }
+  .demo { position: absolute; bottom: var(--space-3); inset-inline-start: var(--edge); z-index: 5; padding: var(--space-1) var(--space-3); background: var(--surface-raised); border: 1px solid var(--border); border-radius: 4px; font-size: var(--fs-micro); font-weight: 500; color: var(--text); pointer-events: none; }
   .hint { position: absolute; top: var(--edge); inset-inline: var(--edge); z-index: 20; }
   .center { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-6); color: var(--text-muted); }
 </style>

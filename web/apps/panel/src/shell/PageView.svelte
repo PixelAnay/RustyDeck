@@ -15,16 +15,23 @@
   } = $props();
 
   const t = deps.i18n.t;
+  /** Shortest row, in CSS px. A 2-row widget stays tall enough for a title, a value and a 44 px control. */
+  const MIN_ROW_PORTRAIT = 60;
+  /** Landscape pages are short and have few rows, so they get a lower floor and fit on a phone without scrolling. */
+  const MIN_ROW_LANDSCAPE = 48;
   let vw = $state(0);
   let vh = $state(0);
   const orientation = $derived<Orientation>(vw > 0 ? orientationOf(vw, vh) : 'landscape');
   $effect(() => onorientation?.(orientation));
+  const minRow = $derived(orientation === 'portrait' ? MIN_ROW_PORTRAIT : MIN_ROW_LANDSCAPE);
 
   // Cell size drives the hero font size of every widget (set as CSS variables, no container queries on Chromium 80).
   const cellPx = $derived.by(() => {
     const g = gridForOrientation(layout, orientation);
     if (vw <= 0 || vh <= 0) return 64;
-    return Math.max(16, Math.min((vw - 16) / g.cols, (vh - 16) / g.rows));
+    const byWidth = (vw - 16) / g.cols;
+    // Portrait pages scroll, so only the width limits the cell there.
+    return Math.max(16, orientation === 'portrait' ? byWidth : Math.min(byWidth, (vh - 16) / g.rows));
   });
 
   let drag = $state(0);
@@ -77,6 +84,7 @@
   bind:clientWidth={vw}
   bind:clientHeight={vh}
   style:--cell="{cellPx}px"
+  style:--minrow="{minRow}px"
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
@@ -89,7 +97,7 @@
     {#each layout.pages as page, i (page.id)}
       <div class="page" class:current={i === index} aria-hidden={i === index ? undefined : 'true'}>
         {#if Math.abs(i - index) <= 1}
-          <PageGrid {page} {layout} {orientation} {cellPx} {deps} {offline} message={t('shell.emptyPage')} overflowMessage={(n) => t('shell.overflow', { n })} />
+          <PageGrid {page} {layout} {orientation} {cellPx} {deps} {offline} message={t('shell.emptyPage')} overflowMessage={(n) => t('shell.overflow', { n })} closeLabel={t('common.close')} />
         {/if}
       </div>
     {/each}

@@ -8,7 +8,8 @@
     "build": "vite build",
     "size": "node ../../../tools/check-bundle-size.mjs dist bundle-budget.json",
     "check": "svelte-check --tsconfig ./tsconfig.json && vite build && node ../../../tools/syntax-gate.mjs dist && node ../../../tools/check-bundle-size.mjs dist bundle-budget.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "shots": "node scripts/shots.mjs"
   },
   "dependencies": {
     "@rustydeck/grid": "workspace:*",

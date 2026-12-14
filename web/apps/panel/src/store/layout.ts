@@ -1,5 +1,5 @@
 // Turns the agent's `layout` topic into typed pages. Tolerant on purpose: a bad widget is skipped, not fatal.
-import { fitGrid, gridFor, layoutFor, type GridItem, type GridSize, type Orientation, type Placed, type Rect, type Show } from '@rustydeck/grid';
+import { fitGrid, gridFor, layoutForPanel, type GridItem, type GridSize, type Orientation, type Placed, type Rect, type Show } from '@rustydeck/grid';
 
 export interface WidgetCfg {
   id: string;
@@ -56,11 +56,18 @@ export function normalizeWidget(raw: unknown, fallbackId: string): WidgetCfg | n
   return { id: typeof raw.id === 'string' && raw.id !== '' ? raw.id : fallbackId, type: raw.type, at, ...(portrait ? { portrait } : {}), show, options };
 }
 
-export function normalizeLayout(raw: unknown): LayoutCfg | null {
+export interface NormalizeOptions {
+  /** Keep pages marked hidden: true. The editor preview shows the page being edited even when it is hidden. */
+  keepHidden?: boolean;
+}
+
+export function normalizeLayout(raw: unknown, opts: NormalizeOptions = {}): LayoutCfg | null {
   if (!isRecord(raw) || !Array.isArray(raw.pages)) return null;
   const pages: PageCfg[] = [];
+  let home = -1;
   raw.pages.forEach((p, pi) => {
     if (!isRecord(p)) return;
+    if (p.hidden === true && !opts.keepHidden) return;
     const id = typeof p.id === 'string' && p.id !== '' ? p.id : `page-${pi + 1}`;
     const seen = new Set<string>();
     const widgets: WidgetCfg[] = [];
@@ -70,6 +77,7 @@ export function normalizeLayout(raw: unknown): LayoutCfg | null {
       seen.add(cfg.id);
       widgets.push(cfg);
     });
+    if (p.home === true && home < 0) home = pages.length;
     pages.push({
       id,
       title: typeof p.title === 'string' && p.title !== '' ? p.title : id,
@@ -80,7 +88,6 @@ export function normalizeLayout(raw: unknown): LayoutCfg | null {
   const declared = isRecord(raw.grid) && typeof raw.grid.cols === 'number' && typeof raw.grid.rows === 'number' && raw.grid.cols >= 1 && raw.grid.rows >= 1 ? { cols: raw.grid.cols, rows: raw.grid.rows } : null;
   const all = pages.flatMap((p) => p.widgets.map((w) => w.at));
   const grid = declared ?? (all.length > 0 ? fitGrid(all) : gridFor('landscape'));
-  const home = pages.findIndex((_, i) => isRecord((raw.pages as unknown[])[i]) && ((raw.pages as Array<Record<string, unknown>>)[i] as Record<string, unknown>).home === true);
   return {
     pages,
     grid,
@@ -98,12 +105,12 @@ export function orientationOf(width: number, height: number): Orientation {
 }
 
 /** Placed widgets of one page for the current orientation, with portrait auto-pack. */
-export function placePage(page: PageCfg, layout: LayoutCfg, orientation: Orientation): { placed: Array<Placed & { cfg: WidgetCfg }>; overflow: string[] } {
+export function placePage(page: PageCfg, layout: LayoutCfg, orientation: Orientation): { placed: Array<Placed & { cfg: WidgetCfg }>; overflow: string[]; rows: number } {
   const items: GridItem[] = page.widgets.map((w) => ({ id: w.id, at: w.at, ...(w.portrait ? { portrait: w.portrait } : {}), show: w.show }));
   const grid = gridForOrientation(layout, orientation);
-  const { placed, overflow } = layoutFor(items, orientation, grid);
+  const { placed, overflow, rows } = layoutForPanel(items, orientation, grid, layout.grid.cols);
   const byId = new Map(page.widgets.map((w) => [w.id, w]));
-  return { placed: placed.map((p) => ({ ...p, cfg: byId.get(p.id) as WidgetCfg })), overflow };
+  return { placed: placed.map((p) => ({ ...p, cfg: byId.get(p.id) as WidgetCfg })), overflow, rows };
 }
 
 /** Index of the page with this id, or `fallback` (clamped) when it no longer exists. Keeps the user on their page when the layout changes. */

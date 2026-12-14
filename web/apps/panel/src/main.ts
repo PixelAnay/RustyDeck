@@ -49,7 +49,7 @@ async function boot(): Promise<void> {
     openSetup: () => {},
     attention: () => {}
   };
-  mount(App, { target: root, props: { session, deps, demo } });
+  mount(App, { target: root, props: { session, deps, demo, preview: transport.kind === 'preview' } });
   session.start();
 }
 

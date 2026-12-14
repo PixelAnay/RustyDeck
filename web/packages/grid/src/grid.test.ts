@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampRect, findConflicts, findFree, fitGrid, gridFor, inBounds, intersects, isFree, layoutFor, place, visibleIn, type GridItem } from './index';
+import { clampRect, findConflicts, findFree, fitGrid, gridFor, inBounds, intersects, isFree, layoutFor, layoutForPanel, portraitSpan, place, visibleIn, type GridItem } from './index';
 
 const L = gridFor('landscape');
 const P = gridFor('portrait');
@@ -128,5 +128,38 @@ describe('fitGrid', () => {
   it('fits an undeclared layout to its bounding box with a floor', () => {
     expect(fitGrid([{ x: 0, y: 0, w: 2, h: 1 }])).toEqual({ cols: 6, rows: 3 });
     expect(fitGrid([{ x: 8, y: 0, w: 4, h: 5 }])).toEqual({ cols: 12, rows: 5 });
+  });
+});
+
+describe('layoutForPanel (portrait fills the width and drops nothing)', () => {
+  const item = (id: string, x: number, y: number, w: number, h: number): GridItem => ({ id, at: { x, y, w, h } });
+  const demo = [item('a', 0, 0, 4, 2), item('b', 4, 0, 4, 3), item('c', 8, 0, 4, 2), item('d', 0, 2, 4, 3), item('e', 4, 3, 4, 3), item('f', 8, 2, 4, 2), item('g', 8, 4, 4, 2), item('h', 0, 5, 4, 1)];
+
+  it('spans the full width for widgets a third of the landscape width or wider', () => {
+    const { placed } = layoutForPanel(demo, 'portrait', P, 12);
+    for (const p of placed) expect(p.rect.x + p.rect.w).toBe(P.cols);
+    expect(placed.every((p) => p.rect.x === 0 && p.rect.w === P.cols)).toBe(true);
+  });
+  it('places every widget even when the stack is taller than the grid', () => {
+    const r = layoutForPanel(demo, 'portrait', P, 12);
+    expect(r.overflow).toEqual([]);
+    expect(r.placed).toHaveLength(demo.length);
+    expect(r.rows).toBeGreaterThan(P.rows);
+    expect(findConflicts(r.placed.map((p) => ({ id: p.id, rect: p.rect })), { cols: P.cols, rows: r.rows })).toEqual([]);
+  });
+  it('lets narrow widgets share a row at half width', () => {
+    const r = layoutForPanel([item('s1', 0, 0, 2, 2), item('s2', 2, 0, 2, 2)], 'portrait', P, 12);
+    expect(r.placed.map((p) => p.rect)).toEqual([{ x: 0, y: 0, w: 3, h: 2 }, { x: 3, y: 0, w: 3, h: 2 }]);
+    expect(portraitSpan({ x: 0, y: 0, w: 4, h: 1 }, 12, 6)).toBe(6);
+  });
+  it('keeps explicit portrait rects and packs the rest around them', () => {
+    const r = layoutForPanel([{ ...item('fixed', 0, 0, 4, 2), portrait: { x: 0, y: 0, w: 6, h: 3 } }, item('loose', 4, 0, 4, 2)], 'portrait', P, 12);
+    expect(r.placed.find((p) => p.id === 'fixed')?.rect).toEqual({ x: 0, y: 0, w: 6, h: 3 });
+    expect(r.placed.find((p) => p.id === 'loose')?.rect).toEqual({ x: 0, y: 3, w: 6, h: 2 });
+  });
+  it('leaves landscape as declared', () => {
+    const r = layoutForPanel(demo, 'landscape', L);
+    expect(r.placed.map((p) => p.rect)).toEqual(demo.map((d) => d.at));
+    expect(r.rows).toBe(L.rows);
   });
 });

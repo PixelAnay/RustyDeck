@@ -4,6 +4,8 @@ import type { SocketLike, Transport } from './types';
 
 export const PREVIEW_MESSAGE = 'rustydeck.preview.layout';
 const OVERRIDE_REV = 1_000_000_000;
+// Module level: a reconnect must not restart the counter, or the store would drop the new layout as stale.
+let overrides = 0;
 
 export function previewTransport(inner: Transport, win: Window = window): Transport {
   return {
@@ -22,8 +24,7 @@ export function previewTransport(inner: Transport, win: Window = window): Transp
         send: (s) => ws.send(s),
         close: () => ws.close()
       };
-      let n = 0;
-      const emit = (data: unknown): void => wrap.onmessage?.({ data: JSON.stringify({ t: 'snap', topic: 'layout', rev: OVERRIDE_REV + n++, data }) });
+      const emit = (data: unknown): void => wrap.onmessage?.({ data: JSON.stringify({ t: 'snap', topic: 'layout', rev: OVERRIDE_REV + overrides++, data }) });
 
       const onMessage = (ev: MessageEvent): void => {
         if (ev.origin !== win.location.origin) return;

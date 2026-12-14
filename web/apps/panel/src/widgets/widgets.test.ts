@@ -281,3 +281,12 @@ describe('registry', () => {
     }
   });
 });
+describe('action-grid title', () => {
+  it('keeps the title from shrinking under the buttons, and lets the buttons scroll instead of overflow', async () => {
+    // The .w-label flex-shrink rule lives in widgets.css (CSS is not applied under happy-dom); pnpm shots asserts the real geometry.
+    const svelte = (await import('./ActionGrid.svelte?raw')).default;
+    expect(svelte).toMatch(/\.actions\s*\{[^}]*min-height:\s*0[^}]*overflow-y:\s*auto/);
+    const w = await show(cfg('action-grid', { label: 'Media', actions: [{ id: 'media.prev', label: 'Previous' }] }, { x: 0, y: 0, w: 4, h: 2 }));
+    expect(w.target.querySelector('.w-label')?.textContent).toBe('Media');
+  });
+});

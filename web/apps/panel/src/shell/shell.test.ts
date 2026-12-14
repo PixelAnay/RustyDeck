@@ -111,3 +111,30 @@ describe('normalizeLayout', () => {
     expect(placed[0]!.cfg.id).toBe('a1');
   });
 });
+describe('portrait on the panel', () => {
+  const demoLike = { grid: { cols: 12, rows: 6 }, pages: [{ id: 'a', widgets: [
+    { id: 'clk', type: 'clock', at: [0, 0, 4, 2] }, { id: 'cpu', type: 'metric', at: [4, 0, 4, 3] }, { id: 'mem', type: 'metric', at: [8, 0, 4, 2] },
+    { id: 'np', type: 'now-playing', at: [0, 2, 4, 3] }, { id: 'net', type: 'metric', at: [4, 3, 4, 3] }, { id: 'vol', type: 'volume', at: [8, 2, 4, 2] },
+    { id: 'act', type: 'action-grid', at: [8, 4, 4, 2] }, { id: 'ttl', type: 'title', at: [0, 5, 4, 1] }
+  ] }] };
+  it('fills the full width and places every widget (no dead column, nothing dropped)', () => {
+    const l = normalizeLayout(demoLike)!;
+    const { placed, overflow, rows } = placePage(l.pages[0]!, l, 'portrait');
+    expect(overflow).toEqual([]);
+    expect(placed).toHaveLength(8);
+    expect(placed.every((p) => p.rect.x === 0 && p.rect.w === 6)).toBe(true);
+    expect(rows).toBeGreaterThan(12);
+  });
+});
+
+describe('hidden pages', () => {
+  const raw = { pages: [{ id: 'a' }, { id: 'b', hidden: true }, { id: 'c', home: true }] };
+  it('skips hidden pages, so swipe, dots and overview never see them', () => {
+    const l = normalizeLayout(raw)!;
+    expect(l.pages.map((p) => p.id)).toEqual(['a', 'c']);
+    expect(l.homeIndex).toBe(1);
+  });
+  it('keeps them for the editor preview', () => {
+    expect(normalizeLayout(raw, { keepHidden: true })!.pages.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+  });
+});

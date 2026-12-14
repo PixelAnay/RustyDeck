@@ -153,3 +153,43 @@ export function fitGrid(rects: readonly Rect[]): GridSize {
   return { cols, rows };
 }
 
+
+/**
+ * Portrait width for a widget that only has a landscape rect. A phone column is narrow, so a widget that took a
+ * third or more of the landscape width spans the whole portrait width; a narrower one takes half, so two small
+ * widgets still sit side by side. Keeps the grid edge to edge instead of leaving a dead column.
+ */
+export function portraitSpan(at: Rect, landscapeCols: number, cols: number): number {
+  return at.w * 3 >= landscapeCols ? cols : Math.max(1, Math.ceil(cols / 2));
+}
+
+/**
+ * Panel placement. Same as `layoutFor` for landscape. In portrait, auto-packed widgets span the full width (see
+ * `portraitSpan`) and stack downward without a row limit, so no widget is dropped; the page scrolls when the rows
+ * need more room than the screen has. `rows` is the row count the page needs (at least the grid's).
+ * `overflow` only holds widgets that cannot exist at all (a fixed portrait rect that collides).
+ */
+export function layoutForPanel(
+  items: readonly GridItem[],
+  orientation: Orientation,
+  g: GridSize,
+  landscapeCols: number = orientation === 'portrait' ? g.rows : g.cols
+): { placed: Placed[]; overflow: string[]; rows: number } {
+  const shown = items.filter((i) => visibleIn(i.show, orientation));
+  if (orientation === 'landscape') {
+    const placed = shown.map((i) => ({ id: i.id, rect: i.at, auto: false }));
+    return { placed, overflow: [], rows: Math.max(g.rows, ...placed.map((p) => p.rect.y + p.rect.h)) };
+  }
+  const placed: Placed[] = [];
+  for (const i of shown) if (i.portrait) placed.push({ id: i.id, rect: clampRect(i.portrait, { cols: g.cols, rows: Number.MAX_SAFE_INTEGER }), auto: false });
+  const loose = shown.filter((i) => !i.portrait).sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x);
+  const tall = { cols: g.cols, rows: 10_000 };
+  for (const i of loose) {
+    const size = { w: portraitSpan(i.at, landscapeCols, g.cols), h: Math.max(1, Math.round(i.at.h)) };
+    const spot = findFree(size, placed.map((p) => p.rect), tall);
+    if (spot) placed.push({ id: i.id, rect: spot, auto: true });
+  }
+  const placedIds = new Set(placed.map((p) => p.id));
+  const overflow = shown.filter((i) => !placedIds.has(i.id)).map((i) => i.id);
+  return { placed, overflow, rows: Math.max(g.rows, ...placed.map((p) => p.rect.y + p.rect.h)) };
+}

@@ -29,6 +29,7 @@
   "shell.widgetCount.other": "{n} widgets",
   "shell.closeOverview": "Close overview",
   "shell.layoutLoading": "Waiting for the layout",
+  "shell.layoutOffline": "Waiting for your PC. The panel keeps trying and shows your pages as soon as it connects.",
   "shell.layoutMissing": "No layout yet. Open the RustyDeck editor on your computer to build a page.",
   "shell.layoutError": "The layout could not be read. Open the RustyDeck editor to check it.",
   "shell.noPages": "There are no pages yet. Add one in the RustyDeck editor.",

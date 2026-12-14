@@ -215,3 +215,63 @@ describe('idle return', () => {
     expect(m.target.querySelectorAll('.dot')[0]?.classList.contains('current')).toBe(true);
   });
 });
+describe('App shell: hidden pages and honest offline state', () => {
+  it('shows no dot, overview entry or swipe target for a hidden page', async () => {
+    const a = await boot({ sendLayout: false });
+    snap(a.ws, 'layout', { ...layout, pages: [layout.pages[0], { ...layout.pages[1], hidden: true }, layout.pages[2]] });
+    await settled();
+    expect(a.dots()?.querySelectorAll('.dot').length).toBe(2);
+    a.dots()!.click();
+    flushSync();
+    await settled();
+    const text = a.dialog()?.textContent ?? '';
+    expect(text).toContain('Home');
+    expect(text).toContain('Far');
+    expect(text).not.toContain('System');
+  });
+  it('says the PC is not connected, not "no layout yet", when the agent never answered', async () => {
+    const a = await boot({ sendLayout: false });
+    a.ws.close();
+    await settled();
+    expect(a.text()).toContain('PC not connected');
+    expect(a.text()).toContain('Waiting for your PC');
+    expect(a.text()).not.toContain('No layout yet');
+    expect(a.text()).not.toContain('Demo data');
+  });
+  it('labels demo mode visibly and only then', async () => {
+    const off = await boot({ demo: false });
+    expect(off.text()).not.toContain('Demo data');
+    const on = await boot({ demo: true });
+    expect(on.target.querySelector('.demo')?.textContent).toBe('Demo data');
+  });
+});
+
+describe('App shell in the editor preview', () => {
+  it('boots on the editor postMessage protocol and shows the one page it is sent, even a hidden one', async () => {
+    const { previewTransport, PREVIEW_MESSAGE } = await import('../transport/preview');
+    const { fakeTransport } = await import('../store/fake');
+    const { Session } = await import('../store/session');
+    const { createPanelI18n } = await import('../i18n');
+    const { createFormatters } = await import('@rustydeck/sdk');
+    const { transport, sockets } = fakeTransport();
+    const session = new Session({ transport: previewTransport(transport, window) });
+    const i18n = createPanelI18n();
+    const deps = { session, i18n, fmt: createFormatters('en-US', i18n.t), bridge: null, openSetup: () => {}, attention: () => {} };
+    const m = mountInto(App, { session, deps, demo: false, preview: true });
+    cleanups.push(m.destroy, () => session.stop());
+    session.start();
+    sockets[0]!.open();
+    await settled();
+    expect(m.target.textContent).toContain('Waiting for the layout');
+    const draft = { grid: { cols: 12, rows: 6 }, pages: [{ id: 'draft', title: 'Draft', hidden: true, widgets: [{ id: 'n', type: 'note', at: [0, 0, 4, 2], options: { text: 'Edited in the editor' } }] }] };
+    window.dispatchEvent(new MessageEvent('message', { data: { type: PREVIEW_MESSAGE, layout: draft }, origin: window.location.origin }));
+    flushSync();
+    await settled();
+    expect(m.target.textContent).toContain('Edited in the editor');
+    // A second edit replaces the page.
+    window.dispatchEvent(new MessageEvent('message', { data: { type: PREVIEW_MESSAGE, layout: { ...draft, pages: [{ ...draft.pages[0], widgets: [{ id: 'n', type: 'note', at: [0, 0, 4, 2], options: { text: 'Second edit' } }] }] } }, origin: window.location.origin }));
+    flushSync();
+    await settled();
+    expect(m.target.textContent).toContain('Second edit');
+  });
+});

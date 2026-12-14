@@ -1,5 +1,5 @@
 /* Shared look of widget contents. Widget-specific styles live inside each widget component. */
-.w-label { color: var(--text-muted); font-size: var(--fs-label); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-label { flex-shrink: 0; color: var(--text-muted); font-size: var(--fs-label); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Hero value: 2.6 to 4.5 rem, scaling with the widget (--cell and --span are set on the widget slot). */
 .w-hero { font-size: clamp(2.6rem, calc(var(--cell, 64px) * var(--span, 2) * 0.32), 4.5rem); font-weight: 500; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .w-value { font-size: var(--fs-value); font-weight: 500; font-variant-numeric: tabular-nums; }
