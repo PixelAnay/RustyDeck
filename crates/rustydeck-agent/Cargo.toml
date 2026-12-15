@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "rustydeck-agent"
 version.workspace = true
 edition.workspace = true
@@ -18,7 +18,7 @@ rd-update = { path = "../rd-update" }
 anyhow = "1"
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
-getrandom = "0.3"
+getrandom = "0.4"
 hyper = { version = "1", features = ["http1", "server"] }
 mdns-sd = "0.23"
 hyper-util = { version = "0.1", features = ["tokio", "service"] }

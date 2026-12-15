@@ -1953,7 +1953,7 @@ dependencies = [
  "anyhow",
  "axum",
  "futures-util",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "hyper",
  "hyper-util",
  "mdns-sd",
