@@ -8,9 +8,13 @@
   import HistoryMenu from '../lib/editor/HistoryMenu.svelte';
   import Inspector from '../lib/editor/Inspector.svelte';
   import PagesList from '../lib/editor/PagesList.svelte';
+  import WidgetList from '../lib/editor/WidgetList.svelte';
+  import { useCaps } from '../lib/caps-store.svelte';
   import { t, type MessageKey } from '../lib/i18n';
   import type { PreviewStatus } from '../lib/preview';
   import { templates } from '../lib/templates';
+
+  useCaps();
 
   let ed = $state.raw<EditorState | null>(null);
   let preview = $state(true);
@@ -160,6 +164,7 @@
       <div class="zones" class:sheet-open={ed.selected !== undefined}>
         <aside class="zone left" aria-label={t('zones.library')}>
           <PagesList {ed} />
+          <WidgetList {ed} />
           <Catalog {ed} />
         </aside>
         <div class="zone center">
@@ -289,7 +294,7 @@
     display: grid;
     flex: 1;
     min-height: 0;
-    grid-template-columns: 16.5rem minmax(0, 1fr) 18.5rem;
+    grid-template-columns: 19rem minmax(0, 1fr) 18.5rem;
     grid-template-rows: minmax(0, 1fr);
   }
   .zone {

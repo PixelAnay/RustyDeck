@@ -90,22 +90,23 @@ test('removes with Delete, duplicates with Ctrl+D, and brings a widget back with
 
 test('edits options through the generated form and keeps the preview model in step', async ({ page }) => {
   await openDemo(page);
+  const inspector = page.locator('#inspector');
   await box(page, 'Metric').focus();
   await expect(page.getByRole('heading', { name: 'Options for Metric' })).toBeVisible();
-  await page.getByRole('radio', { name: 'Chart' }).check();
-  await expect(page.getByRole('radio', { name: 'Chart' })).toBeChecked();
+  await inspector.getByRole('radio', { name: 'Chart' }).check();
+  await expect(inspector.getByRole('radio', { name: 'Chart' })).toBeChecked();
 
   // Advanced options sit behind a disclosure and validate their input.
-  await page.getByText('Advanced', { exact: true }).click();
-  const warn = page.getByLabel('Warn from');
+  await inspector.getByText('Advanced', { exact: true }).click();
+  const warn = inspector.getByLabel('Warn from');
   await warn.fill('-4');
-  await expect(page.getByText('Must be at least 0.')).toBeVisible();
+  await expect(inspector.getByText('Must be at least 0.')).toBeVisible();
   await warn.fill('80');
-  await expect(page.getByText('Must be at least 0.')).toHaveCount(0);
-  await page.getByLabel('Title', { exact: true }).fill('Processor');
+  await expect(inspector.getByText('Must be at least 0.')).toHaveCount(0);
+  await inspector.getByLabel('Title', { exact: true }).fill('Processor');
   await expect(box(page, 'Processor')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Reset Title' }).click();
+  await inspector.getByRole('button', { name: 'Reset Title' }).click();
   await expect(box(page, 'Metric')).toBeVisible();
 });
 

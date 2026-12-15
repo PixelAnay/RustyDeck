@@ -1,7 +1,8 @@
-﻿<script lang="ts">
+<script lang="ts">
   import { CATEGORY_KEY, categories, filterCatalog, fold, manifests, type Category, type Manifest } from '../catalog';
   import type { EditorState } from '../editor.svelte';
   import { t } from '../i18n';
+  import NeedsInfo from './NeedsInfo.svelte';
 
   let { ed }: { ed: EditorState } = $props();
 
@@ -15,10 +16,6 @@
     return ed.doc.pages.filter((p) => words.every((w) => fold(p.title).includes(w)));
   });
   const noPage = $derived(ed.page === undefined);
-
-  function badgeText(m: Manifest): string[] {
-    return m.needs.map((n) => `${t(`badge.${n.kind}`)}: ${t(n.text)}`);
-  }
 
   function add(m: Manifest): void {
     ed.addWidgetOfType(m.type);
@@ -84,13 +81,7 @@
           <div class="grow">
             <p class="name">{t(m.name)}</p>
             <p class="desc">{t(m.description)}</p>
-            {#if m.needs.length > 0}
-              <ul class="needs">
-                {#each m.needs as n, i (n.kind + i)}
-                  <li class="need" title={badgeText(m)[i]}>{t(`badge.${n.kind}`)}<span class="visually-hidden">: {t(n.text)}</span></li>
-                {/each}
-              </ul>
-            {/if}
+            <NeedsInfo {m} />
           </div>
           <button type="button" class="btn small" disabled={noPage} aria-label={t('catalog.add', { name: t(m.name) })} onclick={() => add(m)}>{t('catalog.addShort')}</button>
         </li>
@@ -198,20 +189,6 @@
   .desc {
     color: var(--text-muted);
     font-size: 0.8125rem;
-  }
-  .needs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin: var(--space-2) 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .need {
-    padding: 0 var(--space-2);
-    color: var(--text-muted);
-    font-size: 0.75rem;
-    border: var(--line-soft);
   }
   .note {
     color: var(--text-muted);
