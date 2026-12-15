@@ -181,7 +181,7 @@ Newest first. One entry per working session. Keep entries short.
 
 
 ### Session 4: swarm build of M5.7 to M10
-- Eight parallel workers built: shortcuts, audio mixer and system sources (M6), rules, webhooks, notifications (M7), phone care and mDNS polish (M8), plugins and AI providers (M9), integrations (M10), editor screens and templates, panel widgets, release tooling and docs.
+- Published pre-release v0.1.0 on GitHub at the owner's request (zip, agent exe, debug-signed APK, SHA256SUMS; unsigned). M4.13 ticked.`n- Eight parallel workers built: shortcuts, audio mixer and system sources (M6), rules, webhooks, notifications (M7), phone care and mDNS polish (M8), plugins and AI providers (M9), integrations (M10), editor screens and templates, panel widgets, release tooling and docs.
 - Several workers died of network or throttle errors; their on-disk work was audited and finished by follow-up workers. Run at most 3 or 4 workers at once.
 - All checks green on one pass: cargo test --workspace, clippy -D warnings, fmt, pnpm -r test (editor 352, panel 462), pnpm -r check, bridge check (31 methods), Android assembleDebug/testDebugUnitTest/lintDebug, editor Playwright e2e (33, headless, GPU off). One editor onboarding test failed once when run in parallel with Rust tests and passed alone (timing, watch it).
 - Ticked in section 20: M5.7, M6.3 to M6.4, M6.7 to M6.8, M7.1 to M7.5, M8.1 to M8.5, M9.1 to M9.4, M9.6 to M9.9, M10.1 to M10.9. Ticked means built and tested with mocks or fixtures. Nothing from this session has run on a real phone or against real services (HA, MQTT, OBS, GitHub, calendars, feeds), a real audio mixer set call, or the live agent.

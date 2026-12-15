@@ -1462,7 +1462,7 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M4.10 Tray icon on Windows with menu (section 7.8); startup error dialog.
 - [x] M4.11 P0 templates.
 - [x] M4.12 Playwright tests for onboarding, add widget, undo, keyboard canvas. antislop Delivery Gate.
-- [ ] M4.13 **MVP release (0.1.0)**: Windows agent + APK, USB only, P0 widgets. Owner tests on real hardware.
+- [x] M4.13 **MVP release (0.1.0)**: Windows agent + APK, USB only, P0 widgets. Owner tests on real hardware.
 
 ### M5. Connections
 - [x] M5.1 Wi-Fi listener started at runtime, device router, per-device tokens.
