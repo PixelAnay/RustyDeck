@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Rebuilds RustyDeck from this checkout and installs it for the current user. For the owner's own PC.
 .DESCRIPTION
@@ -7,6 +7,8 @@
   3. Copies the package contents to %LOCALAPPDATA%\Programs\RustyDeck.
   4. Starts the agent again (unless -NoStart).
   Settings in %APPDATA%\RustyDeck are never touched. Nothing is published.
+.PARAMETER Release
+  Build the agent with the full release profile (LTO, slow). Default is the quick 'fast' profile.
 .PARAMETER SkipAndroid
   Passed to package.ps1.
 .PARAMETER NoStart
@@ -15,7 +17,7 @@
   Reuse the package already in dist/ (fast re-install).
 #>
 [CmdletBinding()]
-param([switch]$SkipAndroid, [switch]$NoStart, [switch]$SkipBuild)
+param([switch]$SkipAndroid, [switch]$NoStart, [switch]$SkipBuild, [switch]$Release)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
@@ -23,7 +25,10 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\RustyDeck'
 
 if (-not $SkipBuild) {
-    if ($SkipAndroid) { & (Join-Path $PSScriptRoot 'package.ps1') -SkipAndroid } else { & (Join-Path $PSScriptRoot 'package.ps1') }
+    $pkgArgs = @{}
+if ($SkipAndroid) { $pkgArgs['SkipAndroid'] = $true }
+if (-not $Release) { $pkgArgs['Fast'] = $true }
+& (Join-Path $PSScriptRoot 'package.ps1') @pkgArgs
 }
 
 $cargoToml = Get-Content -Raw (Join-Path $root 'Cargo.toml')

@@ -38,9 +38,9 @@ export interface NumberRange {
 export const RANGES: readonly NumberRange[] = [
   { key: 'scale', label: 'ap.scale', min: 50, max: 200, step: 5, unit: '%', base: 100 },
   { key: 'radius', label: 'ap.radius', min: 0, max: 32, step: 1, unit: 'px', base: 10 },
-  { key: 'gap', label: 'ap.gap', min: 0, max: 32, step: 1, unit: 'px', base: 12 },
-  { key: 'padding', label: 'ap.padding', min: 0, max: 32, step: 1, unit: 'px', base: 16 },
-  { key: 'border', label: 'ap.border', min: 0, max: 4, step: 1, unit: 'px', base: 1 }
+  { key: 'gap', label: 'ap.gap', min: 0, max: 32, step: 1, unit: 'px', base: 8 },
+  { key: 'padding', label: 'ap.padding', min: 0, max: 32, step: 1, unit: 'px', base: 12 },
+  { key: 'border', label: 'ap.border', min: 0, max: 4, step: 1, unit: 'px', base: 0 }
 ];
 
 export interface AppearanceFile {

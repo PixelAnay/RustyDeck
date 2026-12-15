@@ -5,11 +5,13 @@
   Panel and editor, the agent (release mode), the Android DEBUG-signed APK, then
   dist/rustydeck-<version>-windows-x64/, a .zip and SHA256SUMS.txt.
   Safe to run again: the dist folder for this version is rebuilt from scratch.
+.PARAMETER Fast
+  Build the agent with the `fast` profile (no LTO, parallel codegen, incremental). Several times quicker, slightly bigger and slower binary. For local installs only; published builds never use it.
 .PARAMETER SkipAndroid
   Skip the APK (the package then has no rustydeck.apk).
 #>
 [CmdletBinding()]
-param([switch]$SkipAndroid)
+param([switch]$SkipAndroid, [switch]$Fast)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -51,9 +53,10 @@ foreach ($d in @($panelDist, $editorDist)) {
 }
 
 # Agent.
-Invoke-Step 'cargo build --release' 'cargo' @('build', '--release', '-p', 'rustydeck-agent')
+$profileName = if ($Fast) { 'fast' } else { 'release' }
+Invoke-Step "cargo build --profile $profileName" 'cargo' @('build', '--profile', $profileName, '-p', 'rustydeck-agent')
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
-$agentExe = Join-Path $targetDir 'release\rustydeck-agent.exe'
+$agentExe = Join-Path $targetDir "$profileName\rustydeck-agent.exe"
 if (-not (Test-Path $agentExe)) { throw "Missing $agentExe" }
 
 # Android (debug build; the release build needs a keystore that does not exist yet).

@@ -25,4 +25,9 @@ strip = true
 panic = "abort"
 codegen-units = 1
 
-
+# Quick local installs (tools/release/update-local.ps1). Published builds use [profile.release].
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
