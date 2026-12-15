@@ -3,7 +3,9 @@
 import type { Component } from 'svelte';
 import type { WidgetContext } from '@rustydeck/sdk';
 import { resolveMetric } from './metrics';
+import { pushKey } from './push-key';
 import { extDefs } from './registry-ext';
+import { aiDefs } from './registry-ai';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each widget has its own option type
 export type WidgetComponent = Component<{ ctx: WidgetContext<any> }>;
@@ -61,8 +63,8 @@ const defs: WidgetDef[] = [
     type: 'value',
     titleKey: 'widget.value.name',
     load: () => import('./Value.svelte') as never,
-    topics: (o) => (text(o, 'key') ? [`push.${o.key as string}`] : []),
-    setup: (o) => (text(o, 'key') ? null : 'widget.value.setup')
+    topics: (o) => (pushKey(o.key) ? [`push.${pushKey(o.key)}`] : []),
+    setup: (o) => (pushKey(o.key) ? null : text(o, 'key') ? 'widget.value.badKey' : 'widget.value.setup')
   },
   { type: 'inbox', titleKey: 'widget.inbox.name', load: () => import('./Inbox.svelte') as never, topics: () => ['inbox'] },
   {
@@ -77,4 +79,4 @@ const defs: WidgetDef[] = [
   { type: 'net', titleKey: 'widget.net.name', load: () => import('./Net.svelte') as never, topics: (o) => [typeof o.topic === 'string' ? o.topic : 'sys.net'] }
 ];
 
-export const registry: ReadonlyMap<string, WidgetDef> = new Map([...defs, ...extDefs].map((d) => [d.type, d]));
+export const registry: ReadonlyMap<string, WidgetDef> = new Map([...defs, ...extDefs, ...aiDefs].map((d) => [d.type, d]));

@@ -3,6 +3,8 @@
   import { gridForOrientation, placePage, type LayoutCfg, type PageCfg } from '../store/layout';
   import type { PanelDeps } from '../widgets/context';
   import WidgetHost from '../widgets/WidgetHost.svelte';
+  import { useStore } from '../widgets/use.svelte';
+  import { writable } from '@rustydeck/sdk';
 
   let { page, layout, orientation, cellPx, deps, offline, message, overflowMessage, closeLabel = 'Close' }: {
     page: PageCfg;
@@ -21,6 +23,9 @@
   // Portrait stacks widgets without a row limit, so the page needs more rows than the grid declares.
   const rows = $derived(Math.max(grid.rows, placed.rows));
   let dismissed = $state(false);
+  const look = useStore(deps.appearance ? deps.appearance.state : writable(null));
+  const widgetStyle = (id: string): string => (look.value ? (deps.appearance?.style(page.id, id) ?? '') : '');
+  const surface = (id: string): string => (look.value ? (deps.appearance?.surface(page.id, id) ?? 'card') : 'card');
 </script>
 
 {#if page.widgets.length === 0}
@@ -43,7 +48,7 @@
         style:grid-template-rows="repeat({rows}, minmax(0, 1fr))"
       >
         {#each placed.placed as p (p.id)}
-          <div class="slot" style:grid-column="{p.rect.x + 1} / span {p.rect.w}" style:grid-row="{p.rect.y + 1} / span {p.rect.h}" style:--span={Math.min(p.rect.w, p.rect.h)}>
+          <div class="slot" data-surface={surface(p.id)} style={widgetStyle(p.id)} style:grid-column="{p.rect.x + 1} / span {p.rect.w}" style:grid-row="{p.rect.y + 1} / span {p.rect.h}" style:--span={Math.min(p.rect.w, p.rect.h)}>
             <WidgetHost cfg={p.cfg} {deps} {cellPx} {orientation} {offline} />
           </div>
         {/each}

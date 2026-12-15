@@ -32,6 +32,8 @@ export interface Formatters {
   time(ms: number | null | undefined, opts?: { seconds?: boolean; hour12?: boolean }): string;
   date(ms: number | null | undefined, opts?: { long?: boolean }): string;
   relative(ms: number | null | undefined): string;
+  /** The owner's global choices (settings.public). Widgets use them when their own option is not set. */
+  prefs(): { hour12: boolean | undefined; tempUnit: 'C' | 'F' };
 }
 
 /** Everything a widget may touch (BLUEPRINT.md section 13.2). A widget imports nothing from the panel. */

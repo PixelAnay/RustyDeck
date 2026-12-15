@@ -29,7 +29,7 @@
   }
   function show(zone: string): { time: string; day: string } | null {
     try {
-      const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: opts.value.hour12, timeZone: zone }).format(now);
+      const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: opts.value.hour12 ?? ctx.fmt.prefs().hour12, timeZone: zone }).format(now);
       const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: zone }).format(now);
       return { time, day };
     } catch {

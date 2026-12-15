@@ -15,6 +15,8 @@ import type { PanelDeps } from './widgets/context';
 import { createAccess } from './pairing/access';
 import { agentReachable } from './pairing/claim';
 import { createWakeLock } from './wakelock';
+import type { AppearanceController } from './shell/appearance';
+import { lazyAppearance } from './shell/appearance-lazy';
 
 function bootProblem(): string | null {
   const missing: string[] = [];
@@ -29,7 +31,8 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(location.search);
   applyTheme(resolveTheme(params.get('theme') ?? safeGet('rd.theme'), matchMedia('(prefers-color-scheme: dark)').matches));
 
-  const locale = navigator.language || 'en';
+  // The last language the owner chose is cached so the first paint already uses it.
+  const locale = safeGet('rd.language') || navigator.language || 'en';
   const i18n = createPanelI18n(locale);
   const missing = bootProblem();
   if (missing) {
@@ -43,9 +46,21 @@ async function boot(): Promise<void> {
 
   const { transport, demo } = await pickTransport();
   const session = new Session({ transport, hello: { locale, screen: { w: screen.width, h: screen.height, dpr: window.devicePixelRatio } } });
-  const fmt = createFormatters(locale, i18n.t);
+  // Both are read when a value is formatted, so a change of the owner's settings shows at the next redraw without a reload.
+  let appearance: AppearanceController | undefined;
+  const fmt = createFormatters(() => appearance?.prefs().language ?? locale, i18n.t, Date.now, () => {
+    const p = appearance?.prefs();
+    return { hour12: p?.hour12, tempUnit: p?.tempUnit };
+  });
+  appearance = lazyAppearance({ session, forcedTheme: params.get('theme'), fallbackTheme: resolveTheme(safeGet('rd.theme'), matchMedia('(prefers-color-scheme: dark)').matches) });
+  appearance.state.subscribe((s) => {
+    if (!s.loaded.pub) return;
+    safeSet('rd.theme', s.pub.theme ?? null);
+    safeSet('rd.language', s.pub.language ?? null);
+  });
   const deps: PanelDeps = {
     session,
+    appearance,
     i18n,
     fmt,
     // The Android shell exposes the whole bridge (bridge.ts) on this object. Browsers have none.
@@ -66,6 +81,15 @@ async function boot(): Promise<void> {
   if (browserPanel && !params.has('preview')) createWakeLock().start();
   mount(App, { target: root, props: { session, deps, demo, preview: transport.kind === 'preview', access, native: window.RustyDeckNative ?? null } });
   session.start();
+}
+
+function safeSet(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Storage can be blocked. The cache only saves a flash of the default theme.
+  }
 }
 
 function safeGet(key: string): string | null {

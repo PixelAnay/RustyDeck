@@ -10,14 +10,24 @@ function known(v: number | null | undefined): v is number {
  * Locale-aware formatters. A number and its unit are separated by a no-break space (DESIGN.md section 13).
  * Unknown input (null, undefined, NaN) returns the "No data" text, never "0".
  */
-export function createFormatters(locale: string, t: Translate, now: () => number = Date.now): Formatters {
+export interface FormatPrefs {
+  /** The owner's clock choice from settings.public (`clock24h`). Undefined follows the locale. */
+  hour12?: boolean;
+  /** The owner's unit system from settings.public (`units`). */
+  tempUnit?: 'C' | 'F';
+}
+
+export function createFormatters(localeOrGetter: string | (() => string), t: Translate, now: () => number = Date.now, prefs: () => FormatPrefs = () => ({})): Formatters {
+  const localeOf = typeof localeOrGetter === 'function' ? localeOrGetter : (): string => localeOrGetter;
   const noData = (): string => t('common.noData');
   const numbers = new Map<string, Intl.NumberFormat>();
   const nf = (digits: number): Intl.NumberFormat => {
-    let f = numbers.get(String(digits));
+    const locale = localeOf();
+    const key = `${locale}|${digits}`;
+    let f = numbers.get(key);
     if (!f) {
       f = new Intl.NumberFormat(locale, { minimumFractionDigits: 0, maximumFractionDigits: digits });
-      numbers.set(String(digits), f);
+      numbers.set(key, f);
     }
     return f;
   };
@@ -38,7 +48,12 @@ export function createFormatters(locale: string, t: Translate, now: () => number
     percent: (v) => (known(v) ? `${nf(0).format(v)}${NBSP}%` : noData()),
     bytes: (v) => (known(v) ? scaled(v, ['B', 'KB', 'MB', 'GB', 'TB']) : noData()),
     rate: (v) => (known(v) ? scaled(v, ['B/s', 'KB/s', 'MB/s', 'GB/s']) : noData()),
-    temperature: (c, unit = 'C') => {
+    prefs: () => {
+      const p = prefs();
+      return { hour12: p.hour12, tempUnit: p.tempUnit === 'F' ? 'F' : 'C' };
+    },
+    temperature: (c, given) => {
+      const unit = given ?? (prefs().tempUnit === 'F' ? 'F' : 'C');
       if (!known(c)) return noData();
       const v = unit === 'F' ? (c * 9) / 5 + 32 : c;
       return `${nf(0).format(v)}${NBSP}\u00b0${unit}`;
@@ -54,11 +69,12 @@ export function createFormatters(locale: string, t: Translate, now: () => number
     },
     time: (ms, opts) => {
       if (!known(ms)) return noData();
-      return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', ...(opts?.seconds ? { second: '2-digit' } : {}), ...(opts?.hour12 === undefined ? {} : { hour12: opts.hour12 }) }).format(ms);
+      const hour12 = opts?.hour12 ?? prefs().hour12;
+      return new Intl.DateTimeFormat(localeOf(), { hour: '2-digit', minute: '2-digit', ...(opts?.seconds ? { second: '2-digit' } : {}), ...(hour12 === undefined ? {} : { hour12 }) }).format(ms);
     },
     date: (ms, opts) => {
       if (!known(ms)) return noData();
-      return new Intl.DateTimeFormat(locale, opts?.long ? { weekday: 'long', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' }).format(ms);
+      return new Intl.DateTimeFormat(localeOf(), opts?.long ? { weekday: 'long', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' }).format(ms);
     },
     relative: (ms) => {
       if (!known(ms)) return noData();

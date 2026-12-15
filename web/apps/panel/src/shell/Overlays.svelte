@@ -36,6 +36,11 @@
   // Black theme while phone care asks for it, then back to the theme the panel started with.
   const baseTheme = document.documentElement.getAttribute('data-theme');
   function applyCare(black: boolean): void {
+    // The appearance controller keeps the owner's theme and goes back to it, so a theme change while it is night is not lost.
+    if (deps.appearance) {
+      deps.appearance.setCareBlack(black);
+      return;
+    }
     if (black) applyTheme('black');
     else if (baseTheme === 'graphite' || baseTheme === 'paper' || baseTheme === 'black') applyTheme(baseTheme);
   }

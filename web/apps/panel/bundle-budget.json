@@ -1,9 +1,9 @@
 {
-  "entryJs": 44000,
-  "totalJs": 106500,
-  "totalCss": 11200,
-  "largestChunk": 44000,
-  "fontsRaw": 90000,
-  "totalRaw": 398000,
-  "note": "Raised from 40500, 62000, 8000, 40500, 290000 for the M6 to M10 widgets. Every widget is its own lazy chunk (about 61 KB gzip for all of them, none loaded until a page uses it), so totalJs, totalCss and totalRaw grow with each widget. The entry grew 2.5 KB: the widget registry (30 more defs), the page switch and goto code in App, new strings in en.json. Toasts, approvals, care and notification sounds are in the lazy Overlays chunk."
+    "entryJs":  44500,
+    "totalJs":  112000,
+    "totalCss":  11200,
+    "largestChunk":  44500,
+    "fontsRaw":  90000,
+    "totalRaw":  408000,
+    "note":  "Raised from 40500, 62000, 8000, 40500, 290000 for the M6 to M10 widgets. Every widget is its own lazy chunk (about 61 KB gzip for all of them, none loaded until a page uses it), so totalJs, totalCss and totalRaw grow with each widget. The entry grew 2.5 KB: the widget registry (30 more defs), the page switch and goto code in App, new strings in en.json. Toasts, approvals, care and notification sounds are in the lazy Overlays chunk. Raised again (entry 44000 to 44500, total JS 106500 to 112000, total raw 398000 to 408000) for the appearance consumer (a lazy chunk of about 2.5 KB gzip, plus a 0.5 KB entry stand-in), the two AI session widgets (own chunks) and the frame explanations (lazy string table and hint chunk). The entry grew about 0.3 KB: settings.public formatting, page and widget style hooks, and the load timeout in the widget frame."
 }

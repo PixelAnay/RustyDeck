@@ -123,5 +123,7 @@
     "widget.value.off":  "Off",
     "widget.value.expired":  "No longer updated",
     "widget.value.updated":  "Updated {time}",
-    "widget.inbox.open":  "Open page {page}"
+    "widget.inbox.open":  "Open page {page}",
+    "widget.metric.noSensor":  "No temperature sensor reported by this PC",
+    "widget.value.badKey":  "The key can use letters, digits, dot, dash and underscore, up to 64 characters."
 }

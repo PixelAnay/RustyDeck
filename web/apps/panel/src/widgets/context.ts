@@ -1,8 +1,11 @@
 import type { ActionResult, Formatters, I18n, PhoneBridge, Readable, Size, Translate, WidgetContext } from '@rustydeck/sdk';
 import type { Session } from '../store/session';
+import type { AppearanceController } from '../shell/appearance';
 
 export interface PanelDeps {
   session: Session;
+  /** Themes, appearance overrides, fonts and the public settings from the agent. Missing in tests and the demo shell. */
+  appearance?: AppearanceController;
   i18n: I18n;
   fmt: Formatters;
   bridge: PhoneBridge | null;

@@ -3,7 +3,12 @@ import type { Readable } from './store';
 export type TopicStatus = 'loading' | 'live' | 'stale' | 'unavailable' | 'error';
 
 /** Reasons the agent gives in a `gone` message (BLUEPRINT.md section 9.2). */
-export type GoneReason = 'not_supported' | 'needs_setup' | 'error' | 'permission';
+export type GoneReason = 'not_supported' | 'needs_setup' | 'not_configured' | 'invalid_config' | 'not_available' | 'error' | 'permission';
+
+/** Reasons that mean the owner has to finish something on the PC (an integration that is off or set up wrongly). */
+export function isSetupReason(reason: string | null | undefined): boolean {
+  return reason === 'needs_setup' || reason === 'not_configured' || reason === 'invalid_config';
+}
 
 export interface TopicState<T> {
   status: TopicStatus;
@@ -57,7 +62,9 @@ export type ViewState = 'live' | 'loading' | 'stale' | 'needs-setup' | 'unavaila
 
 /** Precedence: needs setup, unavailable, error, loading, stale, live. */
 export function combineStates(states: ReadonlyArray<TopicState<unknown>>, needsSetup = false): { state: ViewState; reason: string | null; updatedAt: number | null } {
-  if (needsSetup || states.some((s) => s.reason === 'needs_setup')) return { state: 'needs-setup', reason: 'needs_setup', updatedAt: null };
+  if (needsSetup) return { state: 'needs-setup', reason: 'needs_setup', updatedAt: null };
+  const setup = states.find((s) => isSetupReason(s.reason));
+  if (setup) return { state: 'needs-setup', reason: setup.reason, updatedAt: null };
   const pick = (status: TopicStatus): TopicState<unknown> | undefined => states.find((s) => s.status === status);
   const un = pick('unavailable');
   if (un) return { state: 'unavailable', reason: un.reason, updatedAt: null };

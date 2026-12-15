@@ -8,7 +8,8 @@
   const opts = useStore(ctx.options);
   const topic = useTopic<WeatherNow>(ctx, () => 'weather.now');
   const w = $derived(topic.state.value);
-  const unit = $derived(opts.value.units === 'F' ? 'F' : 'C');
+  // An explicit choice on the widget wins. Otherwise the owner's unit system from the settings decides.
+  const unit = $derived(opts.value.units === 'F' || opts.value.units === 'C' ? opts.value.units : undefined);
   const temp = $derived(typeof w?.tempC === 'number' ? splitUnit(ctx.fmt.temperature(w.tempC, unit)) : null);
   const range = $derived(
     typeof w?.highC === 'number' && typeof w?.lowC === 'number'

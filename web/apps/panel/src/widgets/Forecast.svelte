@@ -7,7 +7,7 @@
   let { ctx }: { ctx: WidgetContext<{ label?: string; units?: string; days?: number }> } = $props();
   const opts = useStore(ctx.options);
   const topic = useTopic<WeatherForecast>(ctx, () => 'weather.forecast');
-  const unit = $derived(opts.value.units === 'F' ? 'F' : 'C');
+  const unit = $derived(opts.value.units === 'F' || opts.value.units === 'C' ? opts.value.units : undefined);
   const days = $derived((Array.isArray(topic.state.value?.days) ? topic.state.value.days : []).slice(0, typeof opts.value.days === 'number' && opts.value.days > 0 ? Math.min(7, Math.floor(opts.value.days)) : 5));
   const icons: Record<string, IconName> = { clear: 'sun', partly: 'cloud-sun', cloudy: 'cloud', rain: 'cloud-rain' };
   const weekday = (ms: number | undefined): string => (typeof ms === 'number' ? new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(ms) : '');

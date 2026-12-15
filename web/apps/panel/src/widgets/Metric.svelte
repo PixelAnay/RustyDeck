@@ -30,7 +30,7 @@
   {#if parts}
     <span class="num {hero ? 'w-hero' : 'w-value'}" data-level={level}>{parts[0]}</span>{#if parts[1]}<span class="unit">{parts[1]}</span>{/if}
   {:else}
-    <span class="w-nodata">{'\u2002'}{ctx.t('common.noData')}</span>
+    <span class="w-nodata">{'\u2002'}{ref?.field === 'tempC' && topic.state.status === 'live' ? ctx.t('widget.metric.noSensor') : ctx.t('common.noData')}</span>
   {/if}
 {/snippet}
 

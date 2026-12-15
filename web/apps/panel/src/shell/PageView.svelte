@@ -4,6 +4,8 @@
   import type { PanelDeps } from '../widgets/context';
   import PageGrid from './PageGrid.svelte';
   import { dampAtEdge, decideSwipe } from './gesture';
+  import { useStore } from '../widgets/use.svelte';
+  import { writable } from '@rustydeck/sdk';
 
   let { layout, index, deps, offline, onindex, onorientation }: {
     layout: LayoutCfg;
@@ -15,6 +17,9 @@
   } = $props();
 
   const t = deps.i18n.t;
+  // Per-page overrides from the owner's appearance settings. Reading the state first makes the style follow live changes.
+  const look = useStore(deps.appearance ? deps.appearance.state : writable(null));
+  const pageStyle = (id: string): string => (look.value ? (deps.appearance?.style(id) ?? '') : '');
   /** Shortest row, in CSS px. A 2-row widget stays tall enough for a title, a value and a 44 px control. */
   const MIN_ROW_PORTRAIT = 60;
   /** Landscape pages are short and have few rows, so they get a lower floor and fit on a phone without scrolling. */
@@ -95,7 +100,7 @@
 >
   <div class="track" class:dragging style:--i={index} style:--drag="{drag}px">
     {#each layout.pages as page, i (page.id)}
-      <div class="page" class:current={i === index} aria-hidden={i === index ? undefined : 'true'}>
+      <div class="page" class:current={i === index} style={pageStyle(page.id)} aria-hidden={i === index ? undefined : 'true'}>
         {#if Math.abs(i - index) <= 1}
           <PageGrid {page} {layout} {orientation} {cellPx} {deps} {offline} message={t('shell.emptyPage')} overflowMessage={(n) => t('shell.overflow', { n })} closeLabel={t('common.close')} />
         {/if}

@@ -2,11 +2,12 @@
   import type { PushFull, WidgetContext } from '@rustydeck/sdk';
   import { Icon, ICON_NAMES, type IconName } from '@rustydeck/ui';
   import { useStore, useTopic } from './use.svelte';
+  import { pushKey } from './push-key';
 
   let { ctx }: { ctx: WidgetContext<{ key?: string; label?: string; unit?: string }> } = $props();
   const opts = useStore(ctx.options);
   const size = useStore(ctx.size);
-  const topic = useTopic<PushFull>(ctx, () => (opts.value.key ? `push.${opts.value.key}` : null));
+  const topic = useTopic<PushFull>(ctx, () => (pushKey(opts.value.key) ? `push.${pushKey(opts.value.key)}` : null));
   const pushed = $derived(topic.state.value);
   const raw = $derived(pushed?.value ?? null);
   // A pushed value can be a number, text, a boolean, a list (shown joined) or an object (not shown: it has no single reading).

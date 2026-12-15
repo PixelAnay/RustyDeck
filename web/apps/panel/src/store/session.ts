@@ -7,7 +7,7 @@ import type { SocketLike, Transport } from '../transport/types';
 export type ConnStatus = 'connecting' | 'online' | 'offline';
 
 /** Topics that stay subscribed while the panel is paused (screen off). */
-const ALWAYS_ON = new Set(['layout', 'events', 'notify', 'approvals', 'pc.locked']);
+const ALWAYS_ON = new Set(['layout', 'events', 'notify', 'approvals', 'pc.locked', 'appearance', 'settings.public']);
 
 export interface SessionOptions {
   transport: Transport;

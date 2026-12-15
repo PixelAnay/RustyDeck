@@ -6,6 +6,8 @@
   import { createWidgetContext, type PanelDeps } from './context';
   import { registry, type WidgetComponent } from './registry';
   import { loadExtMessages } from './ext-messages';
+  import { useStore } from './use.svelte';
+  import { WAIT_MS } from './frame-wait';
 
   let { cfg, deps, cellPx, orientation, offline, page = 0 }: {
     cfg: WidgetCfg;
@@ -65,12 +67,44 @@
   const setupKey = $derived(def?.setup ? def.setup(cfg.options) : null);
   const combined = $derived(combineStates(states, setupKey !== null));
 
+  // A topic the PC never publishes (no weather source, no pushed value, a plugin that is off) would show "Waiting for data" forever.
+  // After a wait the frame says what is missing instead. The wait does not run while the PC is unreachable: the panel banner covers that.
+  let waited = $state(false);
+  let hints = $state.raw<typeof import('./frame-hints') | null>(null);
+  $effect(() => {
+    const idle = combined.state === 'loading' && !offline && Comp !== null;
+    waited = false;
+    if (!idle) return;
+    const id = setTimeout(() => (waited = true), WAIT_MS);
+    return () => clearTimeout(id);
+  });
+
+  // The owner's clock and unit choices are read when a value is formatted. Remounting the widget when they change redraws it at once.
+  const look = useStore(deps.appearance ? deps.appearance.state : writable(null));
+  const prefsKey = $derived.by(() => {
+    look.value;
+    const p = deps.appearance?.prefs();
+    return p ? `${p.hour12}|${p.tempUnit}|${p.language}` : '';
+  });
+
   // The age of stale data is relative to now, so refresh the text every 30 s, and only while stale.
   let tick = $state(0);
   $effect(() => {
     if (combined.state !== 'stale') return;
     const id = setInterval(() => (tick += 1), 30_000);
     return () => clearInterval(id);
+  });
+
+  // The explanations of an empty frame live in the lazy string table, so a widget that works never pays for them.
+  $effect(() => {
+    if (hints || (combined.state !== 'unavailable' && combined.state !== 'needs-setup' && !waited)) return;
+    let alive = true;
+    void Promise.all([loadExtMessages(deps.i18n), import('./frame-hints')]).then(([, h]) => {
+      if (!alive) return;
+      hints = h;
+      extReady = true;
+    });
+    return () => (alive = false);
   });
 
   const title = $derived.by(() => {
@@ -81,6 +115,7 @@
     if (!def) return 'unavailable' as const;
     if (loadFailed) return 'error' as const;
     if (!Comp) return combined.state === 'needs-setup' ? ('needs-setup' as const) : ('loading' as const);
+    if (combined.state === 'loading' && waited) return 'unavailable' as const;
     return combined.state;
   });
   const message = $derived.by(() => {
@@ -88,13 +123,18 @@
     switch (frameState) {
       case 'loading':
         return t('frame.loading');
-      case 'needs-setup':
-        return setupKey ? t(setupKey) : t('frame.setupHint');
-      case 'unavailable':
+      case 'needs-setup': {
+        if (setupKey) return t(setupKey);
+        const r = hints?.reasonMessage(cfg.type, combined.reason);
+        return !r || r.key === 'frame.unavailable' ? t('frame.setupHint') : t(r.key, { title });
+      }
+      case 'unavailable': {
         if (!def) return t('frame.unknownType', { type: cfg.type });
-        if (combined.reason === 'not_supported') return t('frame.notSupported', { title });
-        if (combined.reason === 'permission') return t('frame.permission', { title });
-        return t('frame.unavailable', { title });
+        if (!hints) return t('frame.loading');
+        if (combined.state === 'loading') return `${t('frame.waiting', { title })} ${t(hints.waitingHint(cfg.type))}`;
+        const r = hints.reasonMessage(cfg.type, combined.reason);
+        return r.raw ? `${t('frame.unavailable', { title })} ${r.raw}` : t(r.key, { title });
+      }
       case 'error':
         return loadFailed ? t('frame.loadFailed') : t('frame.error', { title });
       default:
@@ -116,5 +156,5 @@
   actionLabel={frameState === 'needs-setup' ? t('frame.openSetup') : ''}
   onaction={() => ctx.openSetup(`widget:${cfg.id}`)}
 >
-  {#if Comp}<Comp {ctx} />{/if}
+  {#if Comp}{#key prefsKey}<Comp {ctx} />{/key}{/if}
 </WidgetFrame>

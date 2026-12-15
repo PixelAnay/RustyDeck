@@ -153,3 +153,39 @@ describe('derivedList', () => {
     expect(get(derivedList([]))).toEqual([]);
   });
 });
+
+describe('owner settings in formatters', () => {
+  it('uses the 12 or 24 hour choice unless the call says otherwise', () => {
+    const noon = Date.UTC(2024, 0, 1, 15, 5);
+    const fmt = (hour12?: boolean) => createFormatters('en-US', t, () => 0, () => ({ hour12 }));
+    const tz = (s: string): string => s.replace(/\u202f/g, ' ');
+    expect(tz(fmt(false).time(noon))).toMatch(/^\d{2}:\d{2}$/);
+    expect(tz(fmt(true).time(noon))).toMatch(/(AM|PM)$/);
+    expect(tz(fmt(true).time(noon, { hour12: false }))).toMatch(/^\d{2}:\d{2}$/);
+    expect(fmt(true).prefs().hour12).toBe(true);
+  });
+
+  it('uses the unit system for temperatures unless the call says otherwise', () => {
+    const f = createFormatters('en-US', t, () => 0, () => ({ tempUnit: 'F' }));
+    expect(f.temperature(20)).toBe('68\u00a0\u00b0F');
+    expect(f.temperature(20, 'C')).toBe('20\u00a0\u00b0C');
+    expect(createFormatters('en-US', t).temperature(20)).toBe('20\u00a0\u00b0C');
+  });
+
+  it('reads the language when it is formatted, so a change shows without a reload', () => {
+    let locale = 'en-US';
+    const f = createFormatters(() => locale, t);
+    expect(f.number(1234.5)).toBe('1,234.5');
+    locale = 'de-DE';
+    expect(f.number(1234.5)).toBe('1.234,5');
+  });
+});
+
+describe('reasons that mean setup', () => {
+  it('shows needs-setup, with the real reason, for an integration that is off or set up wrongly', () => {
+    const gone = (reason: string) => ({ status: 'unavailable' as const, value: null, updatedAt: null, reason });
+    expect(combineStates([gone('not_configured')])).toEqual({ state: 'needs-setup', reason: 'not_configured', updatedAt: null });
+    expect(combineStates([gone('invalid_config')]).state).toBe('needs-setup');
+    expect(combineStates([gone('not_supported')]).state).toBe('unavailable');
+  });
+});
