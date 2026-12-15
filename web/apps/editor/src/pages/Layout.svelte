@@ -1,4 +1,4 @@
-﻿<script lang="ts">
+<script lang="ts">
   import { tick } from 'svelte';
   import Empty from '../lib/Empty.svelte';
   import { agent } from '../lib/agent.svelte';
@@ -176,6 +176,8 @@
 <style>
   .layout {
     display: flex;
+    flex: 1;
+    min-height: 0;
     flex-direction: column;
     gap: var(--space-4);
     width: 100%;
