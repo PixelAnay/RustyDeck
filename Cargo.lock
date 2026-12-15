@@ -1597,7 +1597,7 @@ dependencies = [
 
 [[package]]
 name = "rd-adb"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "tempfile",
  "thiserror 2.0.21",
@@ -1607,7 +1607,7 @@ dependencies = [
 
 [[package]]
 name = "rd-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs",
  "notify",
@@ -1619,7 +1619,7 @@ dependencies = [
 
 [[package]]
 name = "rd-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1628,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "rd-integrations"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1651,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "rd-platform-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -1661,7 +1661,7 @@ dependencies = [
 
 [[package]]
 name = "rd-plugins"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "keyring",
  "serde",
@@ -1679,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "rd-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "schemars",
  "serde",
@@ -1689,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "rd-rules"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1698,7 +1698,7 @@ dependencies = [
 
 [[package]]
 name = "rd-update"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "blake2",
  "ed25519-dalek",
@@ -1948,7 +1948,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rustydeck-agent"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "axum",

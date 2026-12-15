@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/rd-protocol", "crates/rustydeck-agent", "crates/rd-config", "crates/rd-adb", "crates/rd-core", "crates/rd-platform-windows", "crates/rd-integrations", "crates/rd-rules", "crates/rd-plugins", "crates/rd-update"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 
