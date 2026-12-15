@@ -1,7 +1,7 @@
-﻿<script lang="ts">
+<script lang="ts">
   import { tick } from 'svelte';
   import { findConflicts, type Rect } from '@rustydeck/grid';
-  import { cellAt, cellDelta, itemsOf, resolveGesture, type Outcome } from '../canvas';
+  import { cellAt, cellDelta, itemsOf, resolveGesture, type Gesture, type Outcome } from '../canvas';
   import { manifestOf, pendingNeeds } from '../catalog';
   import type { EditorState } from '../editor.svelte';
   import { t } from '../i18n';
@@ -26,6 +26,8 @@
   interface Drag {
     id: string;
     mode: 'move' | 'resize';
+    /** Which edge or corner a resize drag holds: n, s, e, w, ne, nw, se or sw. */
+    edge: string;
     x0: number;
     y0: number;
     px: number;
@@ -35,6 +37,7 @@
     outcome: Outcome | null;
     ghost: Rect | null;
   }
+  const EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const;
   let drag = $state<Drag | null>(null);
 
   const pct = (r: Rect): string =>
@@ -45,11 +48,25 @@
     return drag && drag.id === w.id && drag.mode === 'move' ? `${base}transform:translate(${drag.px}px,${drag.py}px);` : base;
   }
 
-  function startDrag(e: PointerEvent, w: EWidget, mode: 'move' | 'resize'): void {
+  function startDrag(e: PointerEvent, w: EWidget, mode: 'move' | 'resize', edge = 'se'): void {
     if (e.button !== 0 || !frame) return;
     e.stopPropagation();
     ed.select(w.id);
-    drag = { id: w.id, mode, x0: e.clientX, y0: e.clientY, px: 0, py: 0, dx: 0, dy: 0, outcome: null, ghost: null };
+    drag = { id: w.id, mode, edge, x0: e.clientX, y0: e.clientY, px: 0, py: 0, dx: 0, dy: 0, outcome: null, ghost: null };
+  }
+
+  /** Whole-cell pointer offset to a resize that holds the dragged edge or corner and keeps the opposite one fixed. */
+  function resizeGesture(id: string, edge: string, dx: number, dy: number): Gesture {
+    const west = edge.includes('w');
+    const north = edge.includes('n');
+    return {
+      kind: 'resize',
+      id,
+      dw: west ? -dx : edge.includes('e') ? dx : 0,
+      dh: north ? -dy : edge.includes('s') ? dy : 0,
+      dx: west ? dx : 0,
+      dy: north ? dy : 0
+    };
   }
 
   function onMove(e: PointerEvent): void {
@@ -65,7 +82,7 @@
         ? null
         : drag.mode === 'move'
           ? resolveGesture(items, { kind: 'move', id: w.id, dx, dy, pointer }, grid)
-          : resolveGesture(items, { kind: 'resize', id: w.id, dw: dx, dh: dy }, grid, ed.limitsOf(w));
+          : resolveGesture(items, resizeGesture(w.id, drag.edge, dx, dy), grid, ed.limitsOf(w));
     drag = {
       ...drag,
       px: e.clientX - drag.x0,
@@ -187,7 +204,9 @@
           </span>
           {#if selected}
             <!-- Pointer-only affordance; the keyboard resizes with Shift and the arrow keys. -->
-            <span class="handle" aria-hidden="true" onpointerdown={(e) => startDrag(e, w, 'resize')}></span>
+            {#each EDGES as edge (edge)}
+              <span class="handle h-{edge}" aria-hidden="true" onpointerdown={(e) => startDrag(e, w, 'resize', edge)}></span>
+            {/each}
           {/if}
         </button>
       {/each}
@@ -335,15 +354,39 @@
   .tag.crit {
     color: var(--crit);
   }
+  /* Eight resize handles: squares on the corners, thin hit strips along the edges. Pointer only. */
   .handle {
     position: absolute;
-    inset-inline-end: -1px;
-    inset-block-end: -1px;
-    width: 20px;
-    height: 20px;
-    background: var(--accent);
-    cursor: nwse-resize;
+    z-index: 1;
   }
+  .h-ne,
+  .h-nw,
+  .h-se,
+  .h-sw {
+    width: 14px;
+    height: 14px;
+    background: var(--accent);
+  }
+  .h-ne { inset-block-start: -1px; inset-inline-end: -1px; cursor: nesw-resize; }
+  .h-nw { inset-block-start: -1px; inset-inline-start: -1px; cursor: nwse-resize; }
+  .h-se { inset-block-end: -1px; inset-inline-end: -1px; cursor: nwse-resize; }
+  .h-sw { inset-block-end: -1px; inset-inline-start: -1px; cursor: nesw-resize; }
+  .h-n,
+  .h-s {
+    inset-inline: 14px;
+    height: 10px;
+    cursor: ns-resize;
+  }
+  .h-e,
+  .h-w {
+    inset-block: 14px;
+    width: 10px;
+    cursor: ew-resize;
+  }
+  .h-n { inset-block-start: -1px; }
+  .h-s { inset-block-end: -1px; }
+  .h-e { inset-inline-end: -1px; }
+  .h-w { inset-inline-start: -1px; }
   .ghost {
     position: absolute;
     z-index: 2;

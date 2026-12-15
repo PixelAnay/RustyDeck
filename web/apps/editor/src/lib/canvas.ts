@@ -18,21 +18,26 @@ export function moveBy(items: readonly Item[], id: string, dx: number, dy: numbe
   return place(items, id, { ...cur.rect, x: cur.rect.x + dx, y: cur.rect.y + dy }, grid);
 }
 
-/** Grows or shrinks one widget by whole cells, within the manifest's size limits. Null when refused. */
+/**
+ * Grows or shrinks one widget by whole cells, within the manifest's size limits. dx and dy move the top left corner
+ * (dragging the left or top edge); dw and dh change the size. Null when refused.
+ */
 export function resizeBy(
   items: readonly Item[],
   id: string,
   dw: number,
   dh: number,
   grid: GridSize,
-  limits: Limits = FULL_LIMITS
+  limits: Limits = FULL_LIMITS,
+  dx = 0,
+  dy = 0
 ): Item[] | null {
   const cur = items.find((i) => i.id === id);
-  if (!cur || (dw === 0 && dh === 0)) return null;
+  if (!cur || (dw === 0 && dh === 0 && dx === 0 && dy === 0)) return null;
   const w = cur.rect.w + dw;
   const h = cur.rect.h + dh;
   if (w < limits.min[0] || h < limits.min[1] || w > limits.max[0] || h > limits.max[1]) return null;
-  return place(items, id, { ...cur.rect, w, h }, grid);
+  return place(items, id, { x: cur.rect.x + dx, y: cur.rect.y + dy, w, h }, grid);
 }
 
 /**
@@ -74,7 +79,7 @@ export function cellAt(xPx: number, yPx: number, width: number, height: number, 
 
 export type Gesture =
   | { kind: 'move'; id: string; dx: number; dy: number; pointer: { x: number; y: number } }
-  | { kind: 'resize'; id: string; dw: number; dh: number };
+  | { kind: 'resize'; id: string; dw: number; dh: number; dx?: number; dy?: number };
 
 export interface Outcome {
   items: Item[];
@@ -88,7 +93,7 @@ export interface Outcome {
  */
 export function resolveGesture(items: readonly Item[], g: Gesture, grid: GridSize, limits: Limits = FULL_LIMITS): Outcome | null {
   if (g.kind === 'resize') {
-    const next = resizeBy(items, g.id, g.dw, g.dh, grid, limits);
+    const next = resizeBy(items, g.id, g.dw, g.dh, grid, limits, g.dx ?? 0, g.dy ?? 0);
     return next ? { items: next } : null;
   }
   const cur = items.find((i) => i.id === g.id);

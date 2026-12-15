@@ -37,6 +37,18 @@ describe('keyboard moves', () => {
 });
 
 describe('resize', () => {
+  it('resizes from the left and top edges and keeps the opposite edge fixed', () => {
+    const limits = { min: [1, 1] as [number, number], max: [6, 4] as [number, number] };
+    // Left edge dragged one cell right: x moves, width shrinks, the right edge stays at 2.
+    expect(rectOf(resizeBy(items(), 'c', -1, 0, grid, limits, 1, 0), 'c')).toEqual({ x: 1, y: 2, w: 1, h: 2 });
+    // Top edge dragged one cell down: y moves, height shrinks, the bottom edge stays at 4.
+    expect(rectOf(resizeBy(items(), 'c', 0, -1, grid, limits, 0, 1), 'c')).toEqual({ x: 0, y: 3, w: 2, h: 1 });
+    // Left edge dragged past the grid edge is refused.
+    expect(resizeBy(items(), 'c', 1, 0, grid, limits, -1, 0)).toBeNull();
+    // Through resolveGesture, as the canvas does it.
+    const out = resolveGesture(items(), { kind: 'resize', id: 'c', dw: -1, dh: 0, dx: 1, dy: 0 }, grid, limits);
+    expect(rectOf(out?.items ?? null, 'c')).toEqual({ x: 1, y: 2, w: 1, h: 2 });
+  });
   it('grows and shrinks by cells inside the manifest limits', () => {
     const limits = { min: [2, 1] as [number, number], max: [6, 3] as [number, number] };
     expect(rectOf(resizeBy(items(), 'c', 1, 0, grid, limits), 'c')).toEqual({ x: 0, y: 2, w: 3, h: 2 });
