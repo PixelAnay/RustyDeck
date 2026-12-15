@@ -2,6 +2,7 @@ import type { FetchFn } from './api';
 import type { SocketLike } from './hub';
 import { PAIRED_TOPIC, type PairedDevice, type PairingResult, type PairKind, type PairingStart, type WifiStatus } from './pairing';
 import { phoneProblem } from './mock-phone';
+import { weatherProblem, weatherSearch } from './mock-weather';
 import { createAutomationMock, DEMO_CAPS, type AutomationMock } from './mock-automation';
 import { USB_TOPIC, type UsbDevice } from './usb';
 
@@ -89,6 +90,7 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
   store.set('appearance', { revision: 1, data: { schema: 1, profile: {}, pages: {}, widgets: {} } });
   store.set('themes', { revision: 1, data: { schema: 1, themes: [] } });
   store.set('phone', { revision: 1, data: { schema: 1 } });
+  store.set('weather', { revision: 1, data: { schema: 1, enabled: false } });
   store.set('settings', { revision: 1, data: { schema: 1, onboarded: options.onboarded ?? true } });
 
   let devices: UsbDevice[] = options.devices ?? [demoPhone()];
@@ -361,6 +363,11 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
       return pairingRoutes(url.pathname, method, init);
     }
 
+    if (url.pathname === '/api/weather/search' && method === 'GET') {
+      const found = weatherSearch(url.searchParams.get('q') ?? '');
+      return json(found.status, found.body);
+    }
+
     const extra = automation.handle(url.pathname, method, init);
     if (extra) return extra;
 
@@ -377,6 +384,10 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
         const body = JSON.parse(String(init?.body ?? 'null')) as unknown;
         if (section === 'phone') {
           const problem = phoneProblem(body);
+          if (problem) return json(400, { error: 'invalid', message: problem });
+        }
+        if (section === 'weather') {
+          const problem = weatherProblem(body);
           if (problem) return json(400, { error: 'invalid', message: problem });
         }
         entry.revision += 1;

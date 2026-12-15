@@ -55,7 +55,7 @@
     color: var(--text-muted);
     font-size: 0.8125rem;
   }
-  input {
+  input[role='switch'] {
     appearance: none;
     flex: none;
     position: relative;
@@ -67,7 +67,8 @@
     cursor: pointer;
     transition: background-color 80ms var(--ease);
   }
-  input::after {
+  input[role='switch']::after {
+    transform: none;
     content: '';
     position: absolute;
     top: 3px;
@@ -77,18 +78,19 @@
     background: var(--text-muted);
     transition: inset-inline-start 80ms var(--ease);
   }
-  input:checked {
+  input[role='switch']:checked {
     background: var(--text);
     border-color: var(--text);
   }
-  input:checked::after {
+  input[role='switch']:checked::after {
+    transform: none;
     inset-inline-start: 21px;
     background: var(--bg);
   }
-  input:hover:not(:disabled) {
+  input[role='switch']:hover:not(:disabled) {
     border-color: var(--text);
   }
-  input:disabled {
+  input[role='switch']:disabled {
     cursor: not-allowed;
     opacity: 0.5;
   }

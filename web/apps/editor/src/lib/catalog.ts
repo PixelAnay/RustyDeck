@@ -230,7 +230,7 @@ const baseManifests: readonly Manifest[] = [
     category: 'info',
     keywords: ['forecast', 'temperature', 'rain', 'sun', 'outside'],
     size: { default: [4, 2], min: [3, 2], max: [12, 6] },
-    needs: [{ kind: 'internet', text: 'need.internet' }],
+    needs: [{ kind: 'internet', text: 'need.weather' }],
     options: [
       {
         key: 'units',
