@@ -126,7 +126,7 @@ class MainActivity : Activity(), BridgeHost, CareSink {
         s.domStorageEnabled = true
         view.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? =
-                assets.shouldInterceptRequest(request.url) ?: blocked()
+                assetRoute(request) ?: assets.shouldInterceptRequest(request.url) ?: blocked()
 
             @Deprecated("Deprecated in Java")
             override fun shouldOverrideUrlLoading(v: WebView, url: String): Boolean = !url.startsWith(ORIGIN)
@@ -203,6 +203,20 @@ class MainActivity : Activity(), BridgeHost, CareSink {
     private fun panelHandler() = WebViewAssetLoader.PathHandler { path ->
         // Only files under assets/panel are reachable, and never outside it.
         if (path.contains("..")) null else WebViewAssetLoader.AssetsPathHandler(this).handle("panel/$path")
+    }
+
+    /** Fonts and artwork: native fetches them over the pinned link. Null means the request is not an asset request. */
+    private fun assetRoute(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url
+        if (url.scheme != "https" || url.host != HOST || url.encodedPath?.startsWith("/asset/") != true) return null
+        val path = AssetPolicy.validPath(url.encodedPath)
+        val result = if (request.method != "GET" || path == null) AssetResult.fail(404)
+            else connection?.fetchAsset(path) ?: AssetResult.fail(404)
+        val headers = HashMap<String, String>()
+        headers["X-Content-Type-Options"] = "nosniff"
+        headers["Cache-Control"] = if (result.status == 200) AssetPolicy.CACHE_CONTROL else "no-store"
+        val reason = when (result.status) { 200 -> "OK"; 404 -> "Not Found"; 413 -> "Too Large"; 415 -> "Unsupported Media Type"; else -> "Bad Gateway" }
+        return WebResourceResponse(result.mime ?: "text/plain", null, result.status, reason, headers, ByteArrayInputStream(result.bytes))
     }
 
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -334,7 +348,7 @@ class MainActivity : Activity(), BridgeHost, CareSink {
         webView?.performHapticFeedback(c)
     }
 
-    override fun setBrightness(level: Int) { brightness = level; ui { applyBrightness() } }
+    override fun setBrightness(level: Int) { brightness = BrightnessPolicy.clamp(level); ui { applyBrightness() } }
 
     override fun setNight(on: Boolean) { care.manualNight = on; ui { care.tick() } }
 
@@ -653,6 +667,7 @@ class MainActivity : Activity(), BridgeHost, CareSink {
         const val ORIGIN = "https://$HOST"
     }
 }
+
 
 
 

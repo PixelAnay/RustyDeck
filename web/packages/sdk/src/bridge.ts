@@ -141,7 +141,7 @@ export interface PcInfo {
 export interface PhoneBridge {
   battery(): BatteryInfo;
   haptic(kind: HapticKind): void;
-  /** 0 to 100, or -1 for the system default. */
+  /** Window brightness only (no system setting): 1 to 100 (0 counts as 1), or -1 for the system default. Phone care dim/night wins while it is active. The panel applies the public setting `brightness` (0..100) through this. */
   setBrightness(level: number): void;
   setKeepOn(on: boolean): void;
   setOrientation(mode: OrientationMode): void;

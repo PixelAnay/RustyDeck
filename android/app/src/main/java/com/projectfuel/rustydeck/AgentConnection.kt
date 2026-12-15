@@ -1,4 +1,4 @@
-﻿package com.projectfuel.rustydeck
+package com.projectfuel.rustydeck
 
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,6 +32,19 @@ class AgentConnection(
         // The pin replaces hostname checks; addresses change between USB, Wi-Fi and Tailscale.
         .hostnameVerifier { _, _ -> true }
         .build()
+    /** The route that is open right now; assets are only fetched while it is set. */
+    @Volatile private var upRoute: Route? = null
+    private val assetTrust = PinningTrustManager { upRoute?.pin }
+    private val assetClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .pingInterval(0, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .sslSocketFactory(assetTrust.socketFactory(), assetTrust)
+            .build()
+    }
     private val timer: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "rd-connect").apply { isDaemon = true } }
     private val failover = Failover()
     private var socket: WebSocket? = null
@@ -52,6 +65,7 @@ class AgentConnection(
     private fun attempt(gen: Int) {
         if (gen != generation) return
         val route = failover.next()
+        upRoute = null
         if (route == null) {
             info = RouteInfo("down", null, null, info.candidates)
             onState(false)
@@ -76,6 +90,7 @@ class AgentConnection(
                     if (webSocket !== socket) return
                     opened = true
                     failover.succeeded()
+                    upRoute = route
                     info = RouteInfo("up", route.kind, route.host, info.candidates)
                 }
                 onState(true)
@@ -102,6 +117,49 @@ class AgentConnection(
         socket = created
     }
 
+    /**
+     * GET of an already validated asset path ([AssetPolicy.validPath]) over the open route, with the same pin and
+     * credentials as the socket. Fails closed: 404 when no route is up, 502 on any network or policy failure,
+     * 415 when the content type is not on the allow-list, 413 when the body is over the cap. Blocks; call off the main thread.
+     */
+    fun fetchAsset(path: String): AssetResult {
+        val route = upRoute ?: return AssetResult.fail(404)
+        if (AssetPolicy.validPath(path) != path) return AssetResult.fail(404)
+        val base = when {
+            route.url.startsWith("wss://") -> "https://" + route.url.removePrefix("wss://")
+            route.url.startsWith("ws://") -> "http://" + route.url.removePrefix("ws://")
+            else -> return AssetResult.fail(502)
+        }.substringBefore("/ws").trimEnd('/')
+        return try {
+            val req = Request.Builder().url(base + path).get().apply {
+                route.deviceKey?.let { header("X-RustyDeck-Key", it) }
+                route.token?.let { header("Authorization", "Bearer $it") }
+            }.build()
+            assetClient.newCall(req).execute().use { resp ->
+                val status = AssetPolicy.statusFor(resp.code)
+                if (status != 200) return AssetResult.fail(status)
+                val mime = AssetPolicy.allowedType(resp.header("Content-Type")) ?: return AssetResult.fail(415)
+                val declared = resp.body?.contentLength() ?: -1L
+                if (declared > AssetPolicy.MAX_BYTES) return AssetResult.fail(413)
+                val source = resp.body?.source() ?: return AssetResult.fail(502)
+                val buf = okio.Buffer()
+                var total = 0L
+                while (true) {
+                    val n = source.read(buf, 8192)
+                    if (n < 0) break
+                    total += n
+                    if (total > AssetPolicy.MAX_BYTES) return AssetResult.fail(413)
+                }
+                AssetResult(200, mime, buf.readByteArray())
+            }
+        } catch (e: java.io.IOException) {
+            android.util.Log.i("AgentConnection", "asset fetch failed: " + e.javaClass.simpleName)
+            AssetResult.fail(502)
+        } catch (e: RuntimeException) {
+            AssetResult.fail(502)
+        }
+    }
+
     @Synchronized
     fun send(json: String) {
         if (json.length <= MAX_FRAME) socket?.send(json)
@@ -121,6 +179,7 @@ class AgentConnection(
     private fun markDown(from: WebSocket) {
         synchronized(this) {
             if (from !== socket) return
+            upRoute = null
             info = RouteInfo("down", null, null, info.candidates)
         }
         onState(false)
@@ -134,4 +193,5 @@ class AgentConnection(
 
     companion object { const val MAX_FRAME = 256 * 1024 }
 }
+
 
