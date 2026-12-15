@@ -35,7 +35,7 @@ test('shows an empty search result with a way out, and category filtering', asyn
   await search.fill('zzzz');
   await expect(page.getByText('No widget matches "zzzz".')).toBeVisible();
   await page.getByRole('button', { name: 'Clear search' }).click();
-  await page.getByRole('button', { name: '$13);
+  await page.getByRole('button', { name: 'Media', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Media', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 

@@ -6,6 +6,7 @@
   import { agent } from '../lib/agent.svelte';
   import { loadFonts } from '../lib/automation-api';
   import type { FontEntry } from '../lib/appearance';
+  import PanelSettings from '../lib/PanelSettings.svelte';
   import AppearanceSection from '../lib/appearance/AppearanceSection.svelte';
   import ThemesSection from '../lib/appearance/ThemesSection.svelte';
   import FontsPanel from '../lib/appearance/FontsPanel.svelte';
@@ -32,6 +33,8 @@
 </script>
 
 <Page title={t('settings.title')} lead={t('settings.lead')}>
+  <section class="stack" aria-labelledby="ed-title">
+  <h2 id="ed-title">{t('settings.editor')}</h2>
   <fieldset>
     <legend>{t('settings.theme')}</legend>
     <div class="options">
@@ -50,7 +53,9 @@
     </div>
     <p class="help">{t('settings.theme.help')}</p>
   </fieldset>
+  </section>
   {#if agent.status === 'ready'}
+    <PanelSettings />
     <AppearanceSection {fonts} />
     <ThemesSection />
     <FontsPanel {fonts} onchange={refreshFonts} />
@@ -106,6 +111,10 @@
   label:has(input:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1rem;
   }
   .help {
     color: var(--text-muted);

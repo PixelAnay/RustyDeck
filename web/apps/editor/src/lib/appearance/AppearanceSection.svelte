@@ -1,6 +1,7 @@
 <script lang="ts">
   import { agent } from '../agent.svelte';
-  import { RevisionConflictError, type Versioned } from '../api';
+  import type { Versioned } from '../api';
+  import { SectionSaver } from '../section-saver';
   import { loadAppearance, saveAppearance } from '../automation-api';
   import { reasonOf } from '../devices/errors';
   import { t } from '../i18n';
@@ -72,21 +73,19 @@
     file = { ...file, data };
     status = 'pending';
     clearTimeout(timer);
-    timer = setTimeout(() => void flush(), 300);
+    timer = setTimeout(() => void saver.changed(), 300);
   }
 
-  async function flush(): Promise<void> {
-    if (!file) return;
-    status = 'saving';
-    try {
-      file = await saveAppearance(agent.api, file.data, file.revision);
-      status = 'saved';
-    } catch (error) {
-      status = 'error';
-      errorText = error instanceof RevisionConflictError ? t('api.conflict') : t('auto.err.save', { reason: reasonOf(error) });
-      if (error instanceof RevisionConflictError) void load();
+  const saver = new SectionSaver<AppearanceFile>({
+    current: () => file,
+    replace: (next) => (file = next),
+    put: (data, revision) => saveAppearance(agent.api, data, revision),
+    reload: load,
+    status: (state, text) => {
+      status = state;
+      errorText = text;
     }
-  }
+  });
 
   const levels: readonly { id: Level; label: 'ap.level.profile' | 'ap.level.page' | 'ap.level.widget' }[] = [
     { id: 'profile', label: 'ap.level.profile' },
@@ -144,9 +143,11 @@
       {#key scopeKey + level}
         <AppearanceForm value={current} {fonts} onchange={update} idPrefix="ap-form" />
       {/key}
-      <p class="hint" role="status">
-        {status === 'saved' ? t('save.saved') : status === 'pending' ? t('save.pending') : status === 'saving' ? t('save.saving') : errorText}
-      </p>
+      {#if status === 'error'}
+        <p class="msg-err" role="alert">{errorText} <button type="button" class="btn" onclick={() => saver.changed()}>{t('save.retry')}</button></p>
+      {:else}
+        <p class="hint" role="status">{status === 'saved' ? t('save.saved') : status === 'pending' ? t('save.pending') : t('save.saving')}</p>
+      {/if}
     {/if}
   {/if}
 </section>
