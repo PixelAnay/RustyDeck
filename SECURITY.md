@@ -1,4 +1,4 @@
-﻿# Security
+# Security
 
 ## Reporting a vulnerability
 Email pixel.anay@gmail.com with the details and steps to reproduce. Do not open a public issue for security problems.
@@ -42,7 +42,7 @@ router source files, so a route added without a row (and an entry here) fails th
 | `POST /api/hooks/{plugin}/permission` | yes | no | no | local session or bearer (the hook program reads `local-token`). Waits for an answer on the panel, times out as deny. Body at most 64 KB |
 | `GET /api/integrations`, `PUT`/`DELETE /api/integrations/secrets/{name}`, `POST /api/integrations/feeds/import-opml` | yes | no | no | local session or bearer. Secrets are write-only (the overview says only whether one is set); names are a fixed list plus `calendar.url.<source id>`. OPML body at most 1 MB |
 | `GET /api/fonts`, `POST /api/fonts/{family}`, `POST /api/fonts/{id}/delete` | yes | no | no | local session or bearer. Upload at most 4 MB, 30 fonts, type decided by the file's first bytes (`ttf`, `otf`, `woff2`), id is a slug of the family so it never reaches a path |
-| `GET /asset/font/{id}` | yes | yes | no | like `/asset/{id}`: local Host and Origin pinned, USB device key. Served with its own font type and `nosniff`. Not on Wi-Fi yet |
+| `GET /asset/font/{id}` | yes | yes | yes | local Host and Origin pinned, USB device key. Wi-Fi: paired device token or browser cookie, read only (a same-origin font fetch sends no Origin header, so that one GET accepts the cookie without it). Served with its own font type and `nosniff` |
 
 Pairing and the Wi-Fi listener:
 - The Wi-Fi listener is off by default. The editor turns it on at runtime (`POST /api/wifi`, or starting a pairing);

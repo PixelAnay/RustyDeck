@@ -271,6 +271,9 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
             cfg.set_rules_hook(Box::new(move |v| sink.set_rules(v)));
             let integ = integrations.integrations.clone();
             cfg.set_integrations_hook(Box::new(move |v| integ.apply(v)));
+            if let Some(f) = &fonts {
+                cfg.set_fonts(f.clone());
+            }
             state = state.with_config(cfg);
         }
         Err(e) => tracing::error!(error = %e, "config is unavailable; the editor cannot save"),

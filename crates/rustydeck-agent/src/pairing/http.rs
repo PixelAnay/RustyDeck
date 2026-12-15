@@ -474,7 +474,17 @@ fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
 /// Auth layer of the Wi-Fi `/ws`: a phone sends `Authorization: Bearer <token>`; a browser sends the cookie.
 /// A token must match its channel (a browser device never authenticates by header, a phone never by cookie).
 /// Cookie requests must carry an `Origin` header (browsers always send one on WebSocket upgrades).
-pub async fn device_auth(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
+pub async fn device_auth(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    authenticate(st, req, next, true).await
+}
+
+/// Like [`device_auth`] for read-only GETs of static data (fonts): a browser does not send `Origin` on a same-origin
+/// font fetch, so the cookie is accepted without it. `origin_guard` has already refused cross-site fetches.
+pub async fn device_auth_read(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    authenticate(st, req, next, false).await
+}
+
+async fn authenticate(st: AppState, mut req: Request, next: Next, need_origin: bool) -> Response {
     let Some(p) = st.pairing.clone() else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
@@ -496,7 +506,7 @@ pub async fn device_auth(State(st): State<AppState>, mut req: Request, next: Nex
             }
         }
     };
-    if via_cookie && !h.contains_key(header::ORIGIN) {
+    if via_cookie && need_origin && !h.contains_key(header::ORIGIN) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let Some(auth) = p.authenticate(&token) else {

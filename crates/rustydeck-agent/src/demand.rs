@@ -88,7 +88,22 @@ fn start(supervisor: &Supervisor, hub: &Arc<Hub>, source: &Arc<dyn Source>) -> T
     supervisor.spawn(
         &format!("source:{}", source.id()),
         RestartPolicy::default(),
-        move |token| source.run(SourceCtx::new(Arc::clone(&hub), token, specs.clone())),
+        move |token| {
+            let run = source.run(SourceCtx::new(
+                Arc::clone(&hub),
+                token.clone(),
+                specs.clone(),
+            ));
+            async move {
+                let result = run.await;
+                // A source with nothing to do returns early. Park until it is stopped instead of letting the
+                // supervisor count the return as a crash and restart it in a loop.
+                if result.is_ok() {
+                    token.cancelled().await;
+                }
+                result
+            }
+        },
     )
 }
 
@@ -123,6 +138,80 @@ mod tests {
                 Ok(())
             })
         }
+    }
+
+    struct Quitter {
+        starts: Arc<AtomicU32>,
+        specs: [TopicSpec; 1],
+    }
+
+    impl Source for Quitter {
+        fn id(&self) -> &'static str {
+            "quitter"
+        }
+        fn topics(&self) -> &[TopicSpec] {
+            &self.specs
+        }
+        fn run(&self, _ctx: SourceCtx) -> BoxFuture<'static, Result<(), SourceError>> {
+            let starts = self.starts.clone();
+            Box::pin(async move {
+                starts.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_source_that_returns_early_parks_instead_of_restarting() {
+        let hub = Arc::new(Hub::new());
+        let sup = Supervisor::new();
+        let starts = Arc::new(AtomicU32::new(0));
+        let source = Arc::new(Quitter {
+            starts: starts.clone(),
+            specs: [TopicSpec {
+                name: "quit.t",
+                min_interval: Duration::from_millis(10),
+            }],
+        });
+        let _ctl = register(&sup, &hub, source, Duration::from_millis(100));
+        let a = hub.open_session();
+        a.subscribe("quit.t", None);
+        assert!(until(|| starts.load(Ordering::SeqCst) == 1).await);
+        // The supervisor would restart after about 1 s; wait past that.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(starts.load(Ordering::SeqCst), 1);
+        let health = sup.health();
+        let task = health.iter().find(|h| h.name == "source:quitter").unwrap();
+        assert_eq!(task.restarts, 0);
+        drop(a);
+        sup.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn stopping_a_source_is_not_recorded_as_a_restart() {
+        let hub = Arc::new(Hub::new());
+        let sup = Supervisor::new();
+        let running = Arc::new(AtomicBool::new(false));
+        let source = Arc::new(Probe {
+            running: running.clone(),
+            starts: Arc::new(AtomicU32::new(0)),
+            specs: [TopicSpec {
+                name: "probe.t",
+                min_interval: Duration::from_millis(10),
+            }],
+        });
+        let _ctl = register(&sup, &hub, source, Duration::from_millis(20));
+        for _ in 0..20 {
+            let s = hub.open_session();
+            s.subscribe("probe.t", None);
+            assert!(until(|| running.load(Ordering::SeqCst)).await);
+            drop(s);
+            assert!(until(|| !running.load(Ordering::SeqCst)).await);
+        }
+        let health = sup.health();
+        let task = health.iter().find(|h| h.name == "source:probe").unwrap();
+        assert_eq!(task.restarts, 0, "{:?}", task.last_error);
+        sup.shutdown().await;
     }
 
     async fn until(f: impl Fn() -> bool) -> bool {

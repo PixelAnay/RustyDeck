@@ -258,6 +258,13 @@ async fn supervise<F, Fut, E>(
         let mut handle = tokio::spawn(async move { fut.await.map_err(|e| e.to_string()) });
         let reason = match run_once(&mut handle, &cancel).await {
             Outcome::Cancelled => break,
+            // A task that returns because it was just cancelled has not crashed; the select above can see its
+            // completion before the cancellation.
+            Outcome::Finished | Outcome::Failed(_) | Outcome::Panicked(_)
+                if cancel.is_cancelled() =>
+            {
+                break
+            }
             Outcome::Finished => "returned without being asked to stop".to_owned(),
             Outcome::Failed(e) => e,
             Outcome::Panicked(p) => format!("panic: {p}"),
@@ -332,6 +339,32 @@ mod tests {
         drop(handle);
         sup.shutdown().await;
         assert_eq!(sup.health()[0].state, TaskState::Stopped);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_task_that_returns_because_it_was_stopped_is_not_a_crash() {
+        let sup = Supervisor::new();
+        let mut handles = Vec::new();
+        for i in 0..200 {
+            handles.push(
+                sup.spawn(&format!("quiet{i}"), fast(), |cancel| async move {
+                    cancel.cancelled().await;
+                    Ok::<(), String>(())
+                }),
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        drop(handles);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let health = sup.health();
+        assert!(health.iter().all(|h| h.state == TaskState::Stopped));
+        let restarted: Vec<_> = health.iter().filter(|h| h.restarts > 0).collect();
+        assert!(
+            restarted.is_empty(),
+            "{} stopped tasks counted as crashes",
+            restarted.len()
+        );
+        sup.shutdown().await;
     }
 
     #[tokio::test]

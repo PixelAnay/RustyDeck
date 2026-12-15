@@ -1,8 +1,8 @@
-﻿//! HTTP and WebSocket listeners. Each listener has its own router and its own auth layer (BLUEPRINT 8, 10).
+//! HTTP and WebSocket listeners. Each listener has its own router and its own auth layer (BLUEPRINT 8, 10).
 //!
 //! - [`local_router`]: loopback only. Host and Origin are pinned (DNS rebinding, CSRF); `/api/*` needs the local
 //!   session cookie or the bearer token. Serves the panel at `/panel/`, the editor at `/editor/` and artwork at
-//!   `/asset/<id>` (also on the USB listener, never on the Wi-Fi one).
+//!   `/asset/<id>` (also on the USB listener, never on the Wi-Fi one). Fonts at `/asset/font/<id>` are served on all three.
 //! - [`lan_router`]: the Wi-Fi listener (HTTPS, served by `wifi`). `/ws` for paired devices only (device token or
 //!   browser cookie), `POST /pair/claim`, `/healthz`, and the panel at `/panel/` while the browser panel is on. No
 //!   `/api`, so the editor can never be reached from the network. Host header is pinned to this PC's addresses.
@@ -250,6 +250,13 @@ pub fn lan_router(state: AppState, panel_dir: PathBuf) -> Router {
             state.clone(),
             pairing::http::device_auth,
         ));
+    // Custom fonts for the panel: the same device auth, read only. Artwork is not served here.
+    let fonts = Router::new()
+        .route("/asset/font/{id}", get(crate::fonts::serve))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            pairing::http::device_auth_read,
+        ));
     let claim = Router::new()
         .route("/pair/claim", post(pairing::http::claim))
         .layer(DefaultBodyLimit::max(pairing::http::MAX_BODY));
@@ -266,6 +273,7 @@ pub fn lan_router(state: AppState, panel_dir: PathBuf) -> Router {
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .merge(ws)
+        .merge(fonts)
         .merge(claim)
         .merge(panel)
         // Webhook key auth, off until switched on (docs/topics-m7.md, automation/webhook.rs).

@@ -185,6 +185,9 @@ pub fn start_with(
         }
         list.extend(pc::all());
         list.extend(state::all());
+        // No weather provider is built yet: say so, so the widgets show "needs setup" and not an endless spinner.
+        hub.set_unavailable("weather.now", "needs_setup");
+        hub.set_unavailable("weather.forecast", "needs_setup");
         list
     };
     sources
@@ -210,6 +213,19 @@ mod caps_tests {
         assert!(reason.contains("Windows"), "{reason}");
         assert!(find("input.keys").unwrap().is_err());
         assert!(find("sys.procs").unwrap().is_ok());
+    }
+
+    #[tokio::test]
+    async fn weather_topics_say_needs_setup_until_a_provider_exists() {
+        let hub = Arc::new(Hub::new());
+        let sup = Supervisor::new();
+        let _h = start_with(&sup, &hub, false, Duration::from_secs(1), &Platform::none());
+        let stats = hub.stats();
+        for topic in ["weather.now", "weather.forecast"] {
+            let s = stats.iter().find(|s| s.topic == topic).expect(topic);
+            assert_eq!(s.unavailable.as_deref(), Some("needs_setup"));
+        }
+        sup.shutdown().await;
     }
 
     #[test]

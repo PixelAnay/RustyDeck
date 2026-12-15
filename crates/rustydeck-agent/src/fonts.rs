@@ -54,10 +54,21 @@ pub struct FontInfo {
     pub bytes: u64,
 }
 
-#[derive(Debug)]
+/// Called after a font is stored or deleted, outside the index lock.
+pub type ChangeHook = Box<dyn Fn() + Send + Sync>;
+
 pub struct Fonts {
     dir: PathBuf,
     index: Mutex<Vec<FontEntry>>,
+    on_change: std::sync::OnceLock<ChangeHook>,
+}
+
+impl std::fmt::Debug for Fonts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Fonts")
+            .field("dir", &self.dir)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Font type from the first bytes: `wOF2`, `OTTO`, `true` or version 1.0 of TrueType.
@@ -115,7 +126,19 @@ impl Fonts {
         Ok(Self {
             dir: dir.to_path_buf(),
             index: Mutex::new(index),
+            on_change: std::sync::OnceLock::new(),
         })
+    }
+
+    /// Register the consumer told about every upload and delete (the `appearance` topic). Set once.
+    pub fn set_on_change(&self, hook: ChangeHook) {
+        let _ = self.on_change.set(hook);
+    }
+
+    fn changed(&self) {
+        if let Some(h) = self.on_change.get() {
+            h();
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<FontEntry>> {
@@ -143,6 +166,12 @@ impl Fonts {
 
     /// Store a font under the family name. The same family replaces the old file.
     pub fn put(&self, family: &str, bytes: &[u8]) -> Result<FontInfo, FontError> {
+        let info = self.put_inner(family, bytes)?;
+        self.changed();
+        Ok(info)
+    }
+
+    fn put_inner(&self, family: &str, bytes: &[u8]) -> Result<FontInfo, FontError> {
         let family = family.trim();
         if !valid_family(family) {
             return Err(FontError::BadFamily);
@@ -185,6 +214,12 @@ impl Fonts {
     }
 
     pub fn delete(&self, id: &str) -> Result<(), FontError> {
+        self.delete_inner(id)?;
+        self.changed();
+        Ok(())
+    }
+
+    fn delete_inner(&self, id: &str) -> Result<(), FontError> {
         let mut list = self.lock();
         let i = list
             .iter()

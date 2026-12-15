@@ -245,6 +245,25 @@ pub struct ConfigApi {
     rules_hook: std::sync::OnceLock<RulesHook>,
     /// Receives the `integrations` section when it loads or is saved (`integrations::Integrations::apply`).
     integrations_hook: std::sync::OnceLock<RulesHook>,
+    /// Custom fonts, listed in the `appearance` topic.
+    fonts: std::sync::OnceLock<Arc<crate::fonts::Fonts>>,
+}
+
+/// Payload of the `appearance` topic (docs/topics-appearance.md): the `appearance` section, the theme list of the
+/// `themes` section and the stored fonts with the route that serves each one.
+pub fn appearance_payload(
+    appearance: &Value,
+    themes: &Value,
+    fonts: &[crate::fonts::FontInfo],
+) -> Value {
+    json!({
+        "appearance": appearance,
+        "themes": themes.get("themes").filter(|t| t.is_array()).cloned().unwrap_or_else(|| json!([])),
+        "fonts": fonts
+            .iter()
+            .map(|f| json!({"id": f.id, "family": f.family, "url": format!("/asset/font/{}", f.id)}))
+            .collect::<Vec<_>>(),
+    })
 }
 
 impl ConfigApi {
@@ -257,6 +276,7 @@ impl ConfigApi {
             actions,
             rules_hook: std::sync::OnceLock::new(),
             integrations_hook: std::sync::OnceLock::new(),
+            fonts: std::sync::OnceLock::new(),
         });
         let mut all: Vec<Section> = FIXED.iter().copied().map(Section::Fixed).collect();
         all.push(Section::Layout("default".into()));
@@ -268,6 +288,38 @@ impl ConfigApi {
             api.apply(&s, &v.data);
         }
         Ok(api)
+    }
+
+    /// Add the font store: its uploads and deletes now republish the `appearance` topic, which is also published
+    /// now with the font list.
+    pub fn set_fonts(self: &Arc<Self>, fonts: Arc<crate::fonts::Fonts>) {
+        let weak = Arc::downgrade(self);
+        fonts.set_on_change(Box::new(move || {
+            if let Some(api) = weak.upgrade() {
+                api.publish_appearance();
+            }
+        }));
+        let _ = self.fonts.set(fonts);
+        self.publish_appearance();
+    }
+
+    /// Publish the `appearance` topic from the files on disk and the font list.
+    fn publish_appearance(&self) {
+        let read = |name: &'static str| match self.get(&Section::Fixed(name)) {
+            Ok(v) => Some(v.data),
+            Err(e) => {
+                tracing::warn!(section = name, error = %e, "cannot read the section for the appearance topic");
+                None
+            }
+        };
+        let (Some(appearance), Some(themes)) = (read("appearance"), read("themes")) else {
+            return;
+        };
+        let fonts = self.fonts.get().map(|f| f.list()).unwrap_or_default();
+        self.hub.publish(
+            "appearance",
+            appearance_payload(&appearance, &themes, &fonts),
+        );
     }
 
     /// Register the rules consumer and feed it the current `rules` section at once.
@@ -388,6 +440,7 @@ impl ConfigApi {
                     .collect();
                 self.hub.publish("settings.public", Value::Object(public));
             }
+            Section::Fixed("appearance" | "themes") => self.publish_appearance(),
             Section::Fixed("rules") => {
                 if let Some(hook) = self.rules_hook.get() {
                     hook(data);
@@ -696,6 +749,64 @@ mod tests {
         // A file edited by hand is read back as saved.
         assert!(dir.path().join("themes.toml").is_file());
         assert!(dir.path().join("appearance.toml").is_file());
+    }
+
+    #[test]
+    fn appearance_topic_follows_sections_and_fonts() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, hub) = api(dir.path());
+        let fonts = Arc::new(crate::fonts::Fonts::open(&dir.path().join("fonts")).expect("fonts"));
+        api.set_fonts(fonts.clone());
+        let (rev0, p) = hub.snapshot("appearance").expect("published at startup");
+        assert_eq!(p["themes"], json!([]));
+        assert_eq!(p["fonts"], json!([]));
+        assert_eq!(p["appearance"]["schema"], 1);
+
+        let a = Section::parse("appearance").expect("s");
+        let cur = api.get(&a).expect("get");
+        let data = json!({"schema": 1, "profile": {"scale": 120}});
+        api.put(&a, &cur.revision, &data).expect("put");
+        let (rev1, p) = hub.snapshot("appearance").expect("topic");
+        assert!(rev1 > rev0);
+        assert_eq!(p["appearance"]["profile"]["scale"], 120);
+
+        let t = Section::parse("themes").expect("s");
+        let cur = api.get(&t).expect("get");
+        let data =
+            json!({"schema": 1, "themes": [{"name": "night", "tokens": {"accent": "#f80"}}]});
+        api.put(&t, &cur.revision, &data).expect("put");
+        let (rev2, p) = hub.snapshot("appearance").expect("topic");
+        assert!(rev2 > rev1);
+        assert_eq!(p["themes"][0]["name"], "night");
+
+        let mut woff = b"wOF2".to_vec();
+        woff.extend_from_slice(&[0; 32]);
+        fonts.put("Fira Sans", &woff).expect("upload");
+        let (rev3, p) = hub.snapshot("appearance").expect("topic");
+        assert!(rev3 > rev2);
+        assert_eq!(
+            p["fonts"][0],
+            json!({"id": "fira-sans", "family": "Fira Sans", "url": "/asset/font/fira-sans"})
+        );
+        fonts.delete("fira-sans").expect("delete");
+        let (rev4, p) = hub.snapshot("appearance").expect("topic");
+        assert!(rev4 > rev3);
+        assert_eq!(p["fonts"], json!([]));
+    }
+
+    #[test]
+    fn settings_public_is_published_from_the_saved_file_at_startup() {
+        let dir = tempfile::tempdir().expect("dir");
+        std::fs::write(
+            dir.path().join("settings.toml"),
+            "schema = 1\nunits = \"imperial\"\nclock24h = false\nsecret = \"x\"\n",
+        )
+        .expect("write");
+        let (_api, hub) = api(dir.path());
+        let (_, s) = hub.snapshot("settings.public").expect("topic");
+        assert_eq!(s["units"], "imperial");
+        assert_eq!(s["clock24h"], false);
+        assert!(s.get("secret").is_none());
     }
 
     #[test]
