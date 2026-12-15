@@ -51,6 +51,11 @@ export interface WidgetContext<O = Record<string, unknown>> {
   openSetup(target: string): void;
   /** Asks page dots (and the Smart Stack) to surface this widget. */
   attention(on: boolean): void;
+  /**
+   * Changes whenever the owner's clock, unit or language choice changes. The panel remounts widgets that format values
+   * (unless their definition is `stateful`). A container such as the stack reads it to do the same for its children.
+   */
+  prefsKey?: Readable<string>;
   /** Switches the panel to a page by id, or to 
 ext or prev. Missing in the editor preview. */
   goto?(page: string): void;

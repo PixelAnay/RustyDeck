@@ -17,6 +17,7 @@ import { agentReachable } from './pairing/claim';
 import { createWakeLock } from './wakelock';
 import type { AppearanceController } from './shell/appearance';
 import { lazyAppearance } from './shell/appearance-lazy';
+import { startPhoneCare } from './shell/phone-care';
 
 function bootProblem(): string | null {
   const missing: string[] = [];
@@ -52,7 +53,8 @@ async function boot(): Promise<void> {
     const p = appearance?.prefs();
     return { hour12: p?.hour12, tempUnit: p?.tempUnit };
   });
-  appearance = lazyAppearance({ session, forcedTheme: params.get('theme'), fallbackTheme: resolveTheme(safeGet('rd.theme'), matchMedia('(prefers-color-scheme: dark)').matches) });
+  appearance = lazyAppearance({ session, bridge: () => (window.RustyDeckNative as unknown as PhoneBridge | undefined) ?? null, forcedTheme: params.get('theme'), fallbackTheme: resolveTheme(safeGet('rd.theme'), matchMedia('(prefers-color-scheme: dark)').matches) });
+  startPhoneCare(session, window.RustyDeckNative ?? null);
   appearance.state.subscribe((s) => {
     if (!s.loaded.pub) return;
     safeSet('rd.theme', s.pub.theme ?? null);

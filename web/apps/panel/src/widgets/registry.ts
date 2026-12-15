@@ -22,6 +22,11 @@ export interface WidgetDef {
   setup?: (o: Options) => string | null;
   /** True for widgets whose strings live in messages.json, which is loaded (once) before the widget first renders. */
   ext?: boolean;
+  /**
+   * True for widgets that keep running state (a countdown, ticked items) and that do not format values with the owner's
+   * clock or unit choice. They are not remounted when those settings change. A stack remounts only its stateless children.
+   */
+  stateful?: boolean;
   /** Wanted update interval in ms for the topics. */
   every?: number;
 }

@@ -8,11 +8,14 @@
   interface Child { type: string; options?: Record<string, unknown> }
   let { ctx }: { ctx: WidgetContext<{ items?: Child[]; interval?: number }> } = $props();
   const opts = useStore(ctx.options);
+  const prefs = useStore(ctx.prefsKey ?? writable(''));
   const children = $derived((Array.isArray(opts.value.items) ? opts.value.items : []).filter((c) => c && typeof c.type === 'string' && c.type !== 'stack' && registry.has(c.type)).slice(0, 12));
   let index = $state(0);
   let Comp = $state.raw<WidgetComponent | null>(null);
   const attended = $state(new Set<number>());
   const at = $derived(Math.min(index, Math.max(0, children.length - 1)));
+  // A child that formats values is redrawn when the clock or unit choice changes. One with running state keeps running.
+  const childStateful = $derived(children[at] ? (registry.get(children[at].type)?.stateful ?? false) : false);
 
   const childCtx = $derived.by(() => {
     const c = children[at];
@@ -55,7 +58,7 @@
 {#if children.length === 0}
   <div class="w-main"><span class="empty">{ctx.t('widget.stack.setup')}</span></div>
 {:else}
-  <div class="slot">{#if Comp && childCtx}{#key at}<Comp ctx={childCtx} />{/key}{/if}</div>
+  <div class="slot">{#if Comp && childCtx}{#key `${at}|${childStateful ? '' : prefs.value}`}<Comp ctx={childCtx} />{/key}{/if}</div>
   {#if children.length > 1}
     <div class="dots" role="tablist" aria-label={ctx.t('widget.stack.name')}>
       {#each children as c, i (i)}

@@ -49,14 +49,14 @@ export interface ForecastDay { at?: number; highC?: number; lowC?: number; condi
 export interface WeatherForecast { days?: ForecastDay[]; place?: string }
 
 /** `calendar.agenda`. Timed start and end are RFC 3339 UTC. All-day start is a date and end is the first day after. */
-export interface AgendaEvent { uid: string; title: string; location?: string | null; calendar?: string | null; all_day?: boolean; start: string; end?: string | null }
+export interface AgendaEvent { id?: string; uid: string; title: string; location?: string | null; calendar?: string | null; all_day?: boolean; start: string; end?: string | null }
 export interface CalendarAgenda { ok?: boolean; error?: string | null; days?: Array<{ date: string; events: AgendaEvent[] }>; next_up?: AgendaEvent | null }
 
-export interface FeedEntry { feed?: string; title: string; link?: string | null; published?: string | null; summary?: string | null }
+export interface FeedEntry { id?: string; feed?: string; title: string; link?: string | null; published?: string | null; summary?: string | null }
 export interface FeedsItems { ok?: boolean; error?: string | null; feeds?: Array<{ id: string; title?: string; ok?: boolean; error?: string | null }>; items?: FeedEntry[] }
 
-export interface GithubPr { repo: string; number: number; title: string; author?: string; url?: string; draft?: boolean; updated?: string }
-export interface GithubCi { repo: string; workflow: string; branch?: string; state: 'running' | 'passing' | 'failing' | 'cancelled' | 'unknown'; url?: string; created?: string }
+export interface GithubPr { id?: string; repo: string; number: number; title: string; author?: string; url?: string; draft?: boolean; updated?: string }
+export interface GithubCi { id?: string; repo: string; workflow: string; branch?: string; state: 'running' | 'passing' | 'failing' | 'cancelled' | 'unknown'; url?: string; created?: string }
 export interface GithubState { ok?: boolean; error?: string | null; review_requests?: GithubPr[]; my_prs?: GithubPr[]; ci?: GithubCi[] }
 
 export interface HaEntity { id: string; name: string; domain?: string; state: string; on?: boolean | null; unit?: string | null; device_class?: string | null; can_toggle?: boolean }

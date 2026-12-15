@@ -50,8 +50,8 @@
 </div>
 
 <style>
-  .frame { height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3);
-    background: var(--surface); border: var(--card-border, 0px) solid var(--border); border-radius: var(--radius-widget); padding: var(--pad); overflow: hidden; }
+  .frame { height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--inner-gap, var(--space-3));
+    background: var(--surface); border: var(--card-border, 1px) solid var(--border); border-radius: var(--radius-widget); padding: var(--pad); overflow: hidden; }
   /* Stale and offline: last value in muted text. No opacity, so contrast stays at AA. */
   .frame.muted-values { --text: var(--text-muted); }
   .frame.selected { outline: 2px solid var(--accent); outline-offset: 2px; }

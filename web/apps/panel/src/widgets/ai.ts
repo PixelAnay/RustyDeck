@@ -64,7 +64,9 @@ export function aiQuota(plugin: AiPlugin, payload: unknown): AiQuota | null {
   const q = rec(payload);
   if (Object.keys(q).length === 0) return null;
   if (plugin === 'ai-codex') {
-    const p = rec(q.primary);
+    // Codex writes a primary and a secondary window. The secondary one stands in when the primary has no figure.
+    const first = rec(q.primary);
+    const p = pct(first.usedPercent) === null ? rec(q.secondary) : first;
     const percent = pct(p.usedPercent);
     if (percent === null) return null;
     const minutes = typeof p.windowMinutes === 'number' && p.windowMinutes > 0 ? p.windowMinutes : null;

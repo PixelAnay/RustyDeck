@@ -1,8 +1,20 @@
 // Pure helpers for the M10 widgets. Payload shapes: docs/topics-m10.md. Every string from outside is shown as text only.
 import type { AgendaEvent, CalendarAgenda, GithubCi, GithubPr, GithubState } from '@rustydeck/sdk';
 
+/** Topics whose items the agent can open on the PC (`link.open`). */
+export type LinkTopic = 'github.state' | 'feeds.items' | 'calendar.agenda';
+
+/** How many rows of 44 px fit a widget of `h` cells. The rows are buttons, so they cannot shrink. */
+export function rowsThatFit(h: number, cellPx: number): number {
+  return Math.max(1, Math.floor((h * cellPx - 56) / 52));
+}
+
+const idOf = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
 export interface AgendaRow {
   uid: string;
+  /** Id the agent knows the event by, or null. */
+  linkId: string | null;
   title: string;
   location: string | null;
   allDay: boolean;
@@ -25,7 +37,7 @@ export function toRow(e: AgendaEvent): AgendaRow | null {
   if (!Number.isFinite(start)) return null;
   const rawEnd = typeof e.end === 'string' ? (allDay ? localDate(e.end) : Date.parse(e.end)) : NaN;
   const end = Number.isFinite(rawEnd) ? rawEnd : allDay ? start + 86_400_000 : start;
-  return { uid: String(e.uid ?? `${e.title}@${e.start}`), title: e.title, location: e.location ?? null, allDay, start, end };
+  return { linkId: idOf(e.id) ?? idOf(e.uid), uid: String(e.uid ?? `${e.title}@${e.start}`), title: e.title, location: e.location ?? null, allDay, start, end };
 }
 
 /** Events that have not ended yet, in the order the agent sent them (all-day first within a day, then by start). */
@@ -47,6 +59,8 @@ export function upcomingEvents(agenda: CalendarAgenda | null | undefined, now: n
 
 export interface GithubRow {
   id: string;
+  /** Id the agent knows the item by, or null. */
+  linkId: string | null;
   kind: 'ci' | 'review' | 'mine';
   title: string;
   sub: string;
@@ -65,6 +79,7 @@ const ciLevel: Record<GithubCi['state'], GithubRow['level']> = { failing: 'crit'
 export function githubRows(g: GithubState | null | undefined): GithubRow[] {
   const ci = (Array.isArray(g?.ci) ? g.ci : []).map((c): GithubRow => ({
     id: `ci:${c.repo}:${c.workflow}:${c.branch ?? ''}`,
+    linkId: idOf(c.id),
     kind: 'ci',
     title: `${c.workflow}${c.branch ? ` (${c.branch})` : ''}: ${c.state}`,
     sub: c.repo,
@@ -74,6 +89,7 @@ export function githubRows(g: GithubState | null | undefined): GithubRow[] {
   const pr = (kind: 'review' | 'mine', list: GithubPr[] | undefined): GithubRow[] =>
     (Array.isArray(list) ? list : []).map((p) => ({
       id: `${kind}:${p.repo}#${p.number}`,
+      linkId: idOf(p.id),
       kind,
       title: p.title,
       sub: `${p.repo}#${p.number}${p.author && kind === 'review' ? ` - ${p.author}` : ''}${p.draft ? ' - draft' : ''}`,

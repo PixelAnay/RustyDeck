@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { CalendarAgenda, WidgetContext } from '@rustydeck/sdk';
   import './ext.css';
-  import { upcomingEvents, type AgendaRow } from './integrations';
+  import { rowsThatFit, upcomingEvents, type AgendaRow } from './integrations';
+  import LinkRow from './LinkRow.svelte';
   import { useStore, useTopic } from './use.svelte';
 
   let { ctx }: { ctx: WidgetContext<{ label?: string; soonMin?: number }> } = $props();
@@ -15,7 +16,7 @@
     return () => clearInterval(id);
   });
   const upcoming = $derived(upcomingEvents(topic.state.value, now));
-  const shown = $derived(upcoming.slice(0, Math.max(1, size.value.h * 2 - 1)));
+  const shown = $derived(upcoming.slice(0, rowsThatFit(size.value.h, size.value.cellPx)));
   const soonMs = $derived((typeof opts.value.soonMin === 'number' && opts.value.soonMin > 0 ? opts.value.soonMin : 10) * 60_000);
   $effect(() => ctx.attention(upcoming.some((e) => !e.allDay && e.start - now <= soonMs && e.end > now)));
   function when(e: AgendaRow): string {
@@ -34,7 +35,7 @@
 {:else}
   <ul class="rows">
     {#each shown as e (e.uid + e.start)}
-      <li class="row"><span class="grow"><span class="name block">{e.title}</span>{#if e.location}<span class="sub block">{e.location}</span>{/if}</span><span class="meta">{when(e)}</span></li>
+      <LinkRow {ctx} topic="calendar.agenda" id={e.linkId} label={ctx.t('widget.link.open', { title: e.title })}><span class="grow"><span class="name block">{e.title}</span>{#if e.location}<span class="sub block">{e.location}</span>{/if}</span><span class="meta">{when(e)}</span></LinkRow>
     {/each}
   </ul>
   {#if upcoming.length > shown.length}<div class="more">{ctx.t('widget.inbox.more', { n: upcoming.length - shown.length })}</div>{/if}

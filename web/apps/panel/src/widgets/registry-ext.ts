@@ -28,10 +28,11 @@ const defs: WidgetDef[] = [
     titleKey: 'widget.checklist.name',
     load: () => import('./Checklist.svelte') as never,
     topics: none,
+    stateful: true,
     setup: (o) => (text(o, 'items') ? null : 'widget.checklist.setup')
   },
-  { type: 'pomodoro', titleKey: 'widget.pomodoro.name', load: () => import('./Pomodoro.svelte') as never, topics: none },
-  { type: 'timer', titleKey: 'widget.timer.name', load: () => import('./Timer.svelte') as never, topics: none },
+  { type: 'pomodoro', titleKey: 'widget.pomodoro.name', load: () => import('./Pomodoro.svelte') as never, topics: none, stateful: true },
+  { type: 'timer', titleKey: 'widget.timer.name', load: () => import('./Timer.svelte') as never, topics: none, stateful: true },
   { type: 'analog-clock', titleKey: 'widget.analogClock.name', load: () => import('./AnalogClock.svelte') as never, topics: none },
   { type: 'world-clock', titleKey: 'widget.worldClock.name', load: () => import('./WorldClock.svelte') as never, topics: none,
     setup: (o) => (text(o, 'zones') ? null : 'widget.worldClock.setup')
@@ -50,6 +51,7 @@ const defs: WidgetDef[] = [
     titleKey: 'widget.stack.name',
     load: () => import('./Stack.svelte') as never,
     topics: none,
+    stateful: true,
     setup: (o) => (Array.isArray(o.items) && o.items.length > 0 ? null : 'widget.stack.setup')
   },
   { type: 'page-buttons', titleKey: 'widget.pageButtons.name', load: () => import('./PageButtons.svelte') as never, topics: none },

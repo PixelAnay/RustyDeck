@@ -251,5 +251,8 @@
     "frame.invalidConfig":  "{title} is set up wrongly on the PC. Fix it in the editor under Settings, Automation.",
     "frame.needsWindows":  "{title} is not reported by this computer. It needs Windows on the PC.",
     "frame.needsNvidia":  "{title} is not reported by this computer. It needs an NVIDIA graphics card with nvidia-smi installed.",
-    "frame.noWeather":  "{title} has no weather source on the PC yet. It needs a weather plugin or integration, and none is set up."
+    "frame.noWeather":  "{title} has no weather source on the PC yet. It needs a weather plugin or integration, and none is set up.",
+    "widget.link.open":  "Open on the PC: {title}",
+    "widget.link.failed":  "Could not open on the PC: {cause}",
+    "widget.link.unknown":  "the PC gave no reason"
 }

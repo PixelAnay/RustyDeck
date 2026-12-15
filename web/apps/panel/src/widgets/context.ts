@@ -31,8 +31,9 @@ export function describeActionError(t: Translate, code: string, message: string,
 }
 
 /** The only object a widget gets. It never sees the session, the DOM of the shell or other widgets. */
-export function createWidgetContext<O>(deps: PanelDeps, widgetId: string, options: Readable<O>, size: Readable<Size>): WidgetContext<O> {
+export function createWidgetContext<O>(deps: PanelDeps, widgetId: string, options: Readable<O>, size: Readable<Size>, prefsKey?: Readable<string>): WidgetContext<O> {
   return {
+    prefsKey,
     options,
     size,
     topic: (id, every) => deps.session.topic(id, every),

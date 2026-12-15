@@ -1,16 +1,18 @@
 <script lang="ts">
   import type { FeedsItems, WidgetContext } from '@rustydeck/sdk';
   import './ext.css';
+  import { rowsThatFit } from './integrations';
+  import LinkRow from './LinkRow.svelte';
   import { useStore, useTopic } from './use.svelte';
 
   let { ctx }: { ctx: WidgetContext<{ label?: string }> } = $props();
   const opts = useStore(ctx.options);
   const size = useStore(ctx.size);
   const topic = useTopic<FeedsItems>(ctx, () => 'feeds.items');
-  // The agent sends newest first with undated items last. Links stay unused: the phone never opens a URL the PC sent.
+  // The agent sends newest first with undated items last. The phone never opens a URL the PC sent: a tap asks the agent to open the item by its id.
   const all = $derived(Array.isArray(topic.state.value?.items) ? topic.state.value.items : []);
   const names = $derived(new Map((Array.isArray(topic.state.value?.feeds) ? topic.state.value.feeds : []).map((f) => [f.id, f.title ?? f.id])));
-  const shown = $derived(all.slice(0, Math.max(1, size.value.h * 2 - 1)));
+  const shown = $derived(all.slice(0, rowsThatFit(size.value.h, size.value.cellPx)));
   const failing = $derived((Array.isArray(topic.state.value?.feeds) ? topic.state.value.feeds : []).filter((f) => f.ok === false).length);
   const when = (s: string | null | undefined): number | null => {
     const t = s ? Date.parse(s) : NaN;
@@ -25,7 +27,7 @@
   <ul class="rows">
     {#each shown as i, n (`${i.feed ?? ''}${i.link ?? i.title}${n}`)}
       {@const at = when(i.published)}
-      <li class="row"><span class="grow"><span class="name block">{i.title}</span>{#if i.feed && names.get(i.feed)}<span class="sub block">{names.get(i.feed)}</span>{/if}</span>{#if at !== null}<span class="meta">{ctx.fmt.relative(at)}</span>{/if}</li>
+      <LinkRow {ctx} topic="feeds.items" id={typeof i.id === 'string' && i.id !== '' ? i.id : null} label={ctx.t('widget.link.open', { title: i.title })}><span class="grow"><span class="name block">{i.title}</span>{#if i.feed && names.get(i.feed)}<span class="sub block">{names.get(i.feed)}</span>{/if}</span>{#if at !== null}<span class="meta">{ctx.fmt.relative(at)}</span>{/if}</LinkRow>
     {/each}
   </ul>
 {/if}

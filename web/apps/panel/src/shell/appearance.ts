@@ -34,6 +34,10 @@ export interface PublicSettings {
   /** True when the owner chose the 24 hour clock. */
   clock24h?: boolean;
   language?: string;
+  /** Owner's accent, `#rrggbb`. */
+  accent?: string;
+  /** Phone screen brightness, 0 to 100. Applied only through the Android bridge. */
+  brightness?: number;
 }
 
 export const EMPTY_APPEARANCE: PanelAppearance = { profile: {}, pages: {}, widgets: {}, themes: [], fonts: [] };
@@ -125,6 +129,8 @@ export function parsePublic(raw: unknown): PublicSettings {
   if (typeof r.units === 'string') out.tempUnit = /^(imperial|us|f|fahrenheit)$/i.test(r.units) ? 'F' : 'C';
   if (typeof r.clock24h === 'boolean') out.clock24h = r.clock24h;
   if (typeof r.language === 'string' && /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(r.language)) out.language = r.language.replace('_', '-');
+  if (typeof r.accent === 'string' && HEX.test(r.accent)) out.accent = r.accent.toLowerCase();
+  if (typeof r.brightness === 'number' && Number.isFinite(r.brightness)) out.brightness = Math.min(100, Math.max(0, Math.round(r.brightness)));
   return out;
 }
 
@@ -181,9 +187,13 @@ export function scopeStyle(a: Appearance, fonts: readonly PanelFont[], scope: 'r
     out['--radius-card'] = `${a.radius}px`;
     out['--radius-widget'] = `${a.radius}px`;
   }
-  if (a.gap !== undefined && scope !== 'widget') {
-    out['--grid-gap'] = `${a.gap}px`;
-    out['--gap'] = `${a.gap}px`;
+  if (a.gap !== undefined) {
+    // Profile and page: the space between widgets. Widget: the space between the parts inside that one widget.
+    if (scope === 'widget') out['--inner-gap'] = `${a.gap}px`;
+    else {
+      out['--grid-gap'] = `${a.gap}px`;
+      out['--gap'] = `${a.gap}px`;
+    }
   }
   if (a.padding !== undefined) {
     out['--card-padding'] = `${a.padding}px`;
@@ -209,6 +219,37 @@ function luminance(hex: string): number {
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   };
   return 0.2126 * ch((n >> 16) & 255) + 0.7152 * ch((n >> 8) & 255) + 0.0722 * ch(n & 255);
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const BASE_TOKENS: Record<(typeof BUILTIN_THEMES)[number], { bg: string; surface: string; text: string }> = {
+  graphite: { bg: '#111214', surface: '#1a1b1e', text: '#eceae6' },
+  paper: { bg: '#f6f5f2', surface: '#ffffff', text: '#1c1b19' },
+  black: { bg: '#000000', surface: '#0c0c0d', text: '#eceae6' }
+};
+
+/**
+ * Variables for the owner's accent. Text on an accent fill uses whichever of the theme's own light and dark colors reads
+ * better. When the accent is under 3:1 against the surface (focus ring, selected borders), the ring falls back to the text color.
+ * No other color is made up.
+ */
+export function accentVars(accent: string, base: (typeof BUILTIN_THEMES)[number], userTokens: Record<string, string> = {}): Record<string, string> {
+  const t = BASE_TOKENS[base];
+  const surface = userTokens.surface ?? t.surface;
+  const text = userTokens.text ?? t.text;
+  const bg = userTokens.bg ?? t.bg;
+  const dark = luminance(bg) <= luminance(text) ? bg : text;
+  const light = dark === bg ? text : bg;
+  let on = contrastRatio(accent, dark) >= contrastRatio(accent, light) ? dark : light;
+  // A mid-tone accent can be under 4.5 against both theme colors. Plain black or white then reads better than either.
+  if (contrastRatio(accent, on) < 4.5) on = contrastRatio(accent, '#000000') >= contrastRatio(accent, '#ffffff') ? '#000000' : '#ffffff';
+  const out: Record<string, string> = { '--accent': accent, '--accent-contrast': on };
+  if (contrastRatio(accent, surface) < 3) out['--focus'] = text;
+  return out;
 }
 
 // ---- Controller ----
@@ -243,6 +284,8 @@ export interface AppearanceOptions {
   forcedTheme?: string | null;
   /** The panel's own default when the agent sends no theme. */
   fallbackTheme?: (typeof BUILTIN_THEMES)[number];
+  /** The phone bridge, when there is one. Brightness is only applied when it has `setBrightness`. */
+  bridge?: () => { setBrightness?: (percent: number) => void } | null;
 }
 
 const STYLE_ID = 'rd-appearance';
@@ -266,6 +309,20 @@ export function createAppearance(opts: AppearanceOptions): AppearanceController 
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   }
 
+  let sentBrightness: number | null = null;
+  function applyBrightness(v: number | undefined): void {
+    if (v === undefined || v === sentBrightness) return;
+    const b = opts.bridge?.();
+    // Browsers and old shells have no such method. Nothing is applied then, and nothing is claimed.
+    if (!b || typeof b.setBrightness !== 'function') return;
+    try {
+      b.setBrightness(v);
+      sentBrightness = v;
+    } catch {
+      // The shell refused. The next settings change tries again.
+    }
+  }
+
   function apply(): void {
     const { ap, pub, careBlack } = cur;
     const choice = opts.forcedTheme ?? pub.theme ?? null;
@@ -280,9 +337,11 @@ export function createAppearance(opts: AppearanceOptions): AppearanceController 
     const vars: Record<string, string> = {};
     if (user) for (const [k, v] of Object.entries(user.tokens)) vars[`--${k}`] = v;
     Object.assign(vars, scopeStyle(ap.profile, ap.fonts, 'root'));
+    if (pub.accent) Object.assign(vars, accentVars(pub.accent, base, user?.tokens));
     setVars(vars);
 
     if (pub.language) root.setAttribute('lang', pub.language);
+    applyBrightness(pub.brightness);
     const parts = [fontFaceCss(ap.fonts)];
     if (user && user.css) parts.push(sanitizeCss(user.css));
     sheet.textContent = parts.filter(Boolean).join('\n');

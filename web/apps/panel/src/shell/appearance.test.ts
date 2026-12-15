@@ -93,10 +93,12 @@ describe('scope variables', () => {
     expect(v['--font-sans']).toContain('system-ui');
   });
 
-  it('puts the font on the element itself below the root, and ignores gap for one widget', () => {
+  it('puts the font on the element itself below the root, and turns gap into the inner gap for one widget', () => {
     const v = scopeStyle({ font: 'mono', gap: 9 }, [], 'widget');
     expect(v['font-family']).toBe('var(--font-mono)');
     expect(v['--gap']).toBeUndefined();
+    expect(v['--grid-gap']).toBeUndefined();
+    expect(v['--inner-gap']).toBe('9px');
     expect(styleText({ a: '1', b: '2' })).toBe('a:1;b:2');
   });
 

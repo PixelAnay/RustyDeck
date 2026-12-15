@@ -30,7 +30,8 @@
   $effect(() => {
     size.set({ w: cfg.at.w, h: cfg.at.h, cellPx, orientation });
   });
-  const ctx = createWidgetContext(deps, cfg.id, options as Readable<Record<string, unknown>>, size);
+  const prefsStore = writable('');
+  const ctx = createWidgetContext(deps, cfg.id, options as Readable<Record<string, unknown>>, size, prefsStore);
 
   let Comp = $state.raw<WidgetComponent | null>(null);
   let loadFailed = $state(false);
@@ -79,13 +80,18 @@
     return () => clearTimeout(id);
   });
 
-  // The owner's clock and unit choices are read when a value is formatted. Remounting the widget when they change redraws it at once.
+  // The owner's clock and unit choices are read when a value is formatted. Remounting a widget when they change redraws it at once.
+  // Widgets with running state (timer, pomodoro, checklist, stack) are never remounted: they format nothing with those choices.
   const look = useStore(deps.appearance ? deps.appearance.state : writable(null));
   const prefsKey = $derived.by(() => {
     look.value;
     const p = deps.appearance?.prefs();
     return p ? `${p.hour12}|${p.tempUnit}|${p.language}` : '';
   });
+  $effect(() => {
+    prefsStore.set(prefsKey);
+  });
+  const mountKey = $derived(def?.stateful ? '' : prefsKey);
 
   // The age of stale data is relative to now, so refresh the text every 30 s, and only while stale.
   let tick = $state(0);
@@ -156,5 +162,5 @@
   actionLabel={frameState === 'needs-setup' ? t('frame.openSetup') : ''}
   onaction={() => ctx.openSetup(`widget:${cfg.id}`)}
 >
-  {#if Comp}{#key prefsKey}<Comp {ctx} />{/key}{/if}
+  {#if Comp}{#key mountKey}<Comp {ctx} />{/key}{/if}
 </WidgetFrame>

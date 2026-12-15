@@ -14,7 +14,7 @@ a[href], button, summary, select, label[for], [role='button'], [role='tab'], [ro
 button:disabled, [aria-disabled='true'], input:disabled, select:disabled { cursor: not-allowed; }
 
 /* R-32: visible focus, 2 px accent with 2 px offset (DESIGN.md section 14). */
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
 
 .btn { min-width: 44px; min-height: 44px; padding: 0 var(--space-5); border: 1px solid var(--border);
   border-radius: var(--radius-control); background: var(--surface-raised); color: var(--text); font-size: var(--fs-body);
