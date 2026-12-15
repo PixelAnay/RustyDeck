@@ -180,6 +180,10 @@ Status: none of these exist yet. Milestone M0 creates them.
 Newest first. One entry per working session. Keep entries short.
 
 
+### Session 5: layout page fixes
+- Removed the "Widgets on this page" list from the Layout page's left zone (WidgetList.svelte, widget-list.ts, unused lw.* strings). Widgets are picked on the canvas; the inspector on the right is the one place to edit them.
+- Look tab: the editor saves per-widget looks and the browser panel applies them (checked on a throwaway agent with a copy of the owner's config). The phone did not, because the installed APK (14:28) was built before the per-widget look panel code (15:25): the APK bundles its own copy of the panel. Rebuilt the debug APK; it must be installed on the phone. Run update-local.ps1 without -SkipAndroid after any panel change.
+- Verified: editor pnpm test (428), pnpm check, Playwright e2e (62, one worker, GPU off), assembleDebug.
 ### Session 4: swarm build of M5.7 to M10
 - Published pre-release v0.1.0 on GitHub at the owner's request (zip, agent exe, debug-signed APK, SHA256SUMS; unsigned). M4.13 ticked.`n- Eight parallel workers built: shortcuts, audio mixer and system sources (M6), rules, webhooks, notifications (M7), phone care and mDNS polish (M8), plugins and AI providers (M9), integrations (M10), editor screens and templates, panel widgets, release tooling and docs.
 - Several workers died of network or throttle errors; their on-disk work was audited and finished by follow-up workers. Run at most 3 or 4 workers at once.

@@ -5,7 +5,7 @@ async function openLook(page: Page, widget = 'Clock'): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Preview with demo data' }).click();
   await expect(page.getByRole('group', { name: 'Canvas for page Home' })).toBeVisible();
-  await page.getByRole('region', { name: 'Widgets on this page' }).locator('.entry', { hasText: widget }).locator('.pick').click();
+  await page.locator('.box', { hasText: widget }).click();
   await page.locator('#inspector').getByRole('tab', { name: 'Look' }).click();
   await expect(page.locator('#inspector').getByRole('tabpanel')).toContainText('Change how this one widget looks');
 }
@@ -98,9 +98,9 @@ test('reset all looks clears the widget and can be undone', async ({ page }) => 
 test('the look follows the widget, not the tab', async ({ page }) => {
   await openLook(page, 'Clock');
   await insp(page).getByRole('radio', { name: 'Flat' }).check({ force: true });
-  await page.getByRole('region', { name: 'Widgets on this page' }).locator('.entry', { hasText: 'Metric' }).locator('.pick').click();
+  await page.locator('.box', { hasText: 'Metric' }).click();
   await expect(insp(page).getByRole('radio', { name: 'Card' })).toBeChecked();
-  await page.getByRole('region', { name: 'Widgets on this page' }).locator('.entry', { hasText: 'Clock' }).locator('.pick').click();
+  await page.locator('.box', { hasText: 'Clock' }).click();
   await expect(insp(page).getByRole('radio', { name: 'Flat' })).toBeChecked();
 });
 

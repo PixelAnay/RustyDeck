@@ -8,7 +8,6 @@
   import HistoryMenu from '../lib/editor/HistoryMenu.svelte';
   import Inspector from '../lib/editor/Inspector.svelte';
   import PagesList from '../lib/editor/PagesList.svelte';
-  import WidgetList from '../lib/editor/WidgetList.svelte';
   import { useCaps } from '../lib/caps-store.svelte';
   import { t, type MessageKey } from '../lib/i18n';
   import type { PreviewStatus } from '../lib/preview';
@@ -164,7 +163,6 @@
       <div class="zones" class:sheet-open={ed.selected !== undefined}>
         <aside class="zone left" aria-label={t('zones.library')}>
           <PagesList {ed} />
-          <WidgetList {ed} />
           <Catalog {ed} />
         </aside>
         <div class="zone center">
