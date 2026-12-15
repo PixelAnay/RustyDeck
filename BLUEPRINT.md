@@ -1509,11 +1509,12 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M9.2 Widget plugin sandbox in the panel (iframe, CSP, message API); `custom-html` widget on the same API.
 - [x] M9.3 Declarative provider (HTTP poll, JSON mapping, host allow-list, secrets injection).
 - [x] M9.4 Command provider and process provider host (JSON-RPC over stdio, demand-driven start and stop).
-- [ ] M9.5 Plugin SDKs (Rust, Python, Node) and `docs/PLUGINS.md` with an example plugin.
+- [x] M9.5 Plugin SDKs (Rust, Python, Node) and `docs/PLUGINS.md` with an example plugin.
 - [x] M9.6 `ai-claude-code` plugin: sessions, quota, hook install and uninstall, approvals.
 - [x] M9.7 `ai-codex` plugin.
 - [x] M9.8 Approval cards on the panel with high-risk hold; timeouts.
 - [x] M9.9 AI and Work templates.
+- Note: the plugin docs exist: `docs/PLUGINS.md` (author guide) and `docs/topics-m9.md` (REST, topics, actions, error codes).
 
 ### M10. Integrations wave 1
 - [x] M10.1 `home-assistant` (entities, toggles).
