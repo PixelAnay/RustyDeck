@@ -20,12 +20,29 @@ export interface Appearance {
   /** Border width in px, 0 to 4. */
   border?: number;
   surface?: Surface;
+  /** Accent color as #rrggbb. */
+  accent?: string;
+  /** Widget background: #rrggbb or 'transparent'. */
+  background?: string;
+  /** Text color as #rrggbb. */
+  text?: string;
+  /** Widget opacity in percent, 20 to 100. */
+  opacity?: number;
+  /** Content alignment inside the widget. */
+  align?: Align;
+  /** Whether the widget title is shown. */
+  titles?: boolean;
+  /** Size of the main value in percent, 50 to 200. */
+  valueScale?: number;
 }
+
+export type Align = 'start' | 'center' | 'end';
+export const ALIGNS: readonly Align[] = ['start', 'center', 'end'];
 
 export type AppearanceKey = keyof Appearance;
 
 export interface NumberRange {
-  key: Exclude<AppearanceKey, 'font' | 'surface'>;
+  key: 'scale' | 'radius' | 'gap' | 'padding' | 'border' | 'opacity' | 'valueScale';
   label: MessageKey;
   min: number;
   max: number;
@@ -41,6 +58,12 @@ export const RANGES: readonly NumberRange[] = [
   { key: 'gap', label: 'ap.gap', min: 0, max: 32, step: 1, unit: 'px', base: 8 },
   { key: 'padding', label: 'ap.padding', min: 0, max: 32, step: 1, unit: 'px', base: 12 },
   { key: 'border', label: 'ap.border', min: 0, max: 4, step: 1, unit: 'px', base: 0 }
+];
+
+/** The two numbers that only the per-widget Look tab edits. Settings keeps showing RANGES only. */
+export const LOOK_RANGES: readonly NumberRange[] = [
+  { key: 'opacity', label: 'lk.opacity', min: 20, max: 100, step: 5, unit: '%', base: 100 },
+  { key: 'valueScale', label: 'lk.valueScale', min: 50, max: 200, step: 5, unit: '%', base: 100 }
 ];
 
 export interface AppearanceFile {
@@ -63,7 +86,15 @@ export function cleanAppearance(input: unknown): Appearance {
   const out: Appearance = {};
   if (typeof r.font === 'string' && /^[\w .-]{1,64}$/.test(r.font)) out.font = r.font;
   if (typeof r.surface === 'string' && (SURFACES as readonly string[]).includes(r.surface)) out.surface = r.surface as Surface;
-  for (const range of RANGES) {
+  if (typeof r.accent === 'string' && isHex(r.accent)) out.accent = r.accent.toLowerCase();
+  if (typeof r.text === 'string' && isHex(r.text)) out.text = r.text.toLowerCase();
+  if (typeof r.background === 'string') {
+    if (r.background === 'transparent') out.background = 'transparent';
+    else if (isHex(r.background)) out.background = r.background.toLowerCase();
+  }
+  if (typeof r.align === 'string' && (ALIGNS as readonly string[]).includes(r.align)) out.align = r.align as Align;
+  if (typeof r.titles === 'boolean') out.titles = r.titles;
+  for (const range of [...RANGES, ...LOOK_RANGES]) {
     const v = r[range.key];
     if (typeof v === 'number' && Number.isFinite(v)) out[range.key] = Math.min(range.max, Math.max(range.min, Math.round(v)));
   }
@@ -107,7 +138,20 @@ export function cssVars(a: Appearance, fontFamily: (id: string) => string = (id)
   if (a.gap !== undefined) out['--grid-gap'] = `${a.gap}px`;
   if (a.padding !== undefined) out['--card-padding'] = `${a.padding}px`;
   if (a.border !== undefined) out['--card-border'] = `${a.border}px`;
+  if (a.accent !== undefined) out['--accent'] = a.accent;
+  if (a.background !== undefined) out['--card-bg'] = a.background;
+  if (a.text !== undefined) out['--text'] = a.text;
+  if (a.opacity !== undefined) out['--card-opacity'] = String(a.opacity / 100);
+  if (a.align !== undefined) out['--card-align'] = a.align;
+  if (a.valueScale !== undefined) out['--value-scale'] = String(a.valueScale / 100);
   return out;
+}
+
+/** CSS font-family for a font id, for previews. */
+export function fontCss(id: string): string {
+  if (id === 'system') return 'system-ui, sans-serif';
+  if (id === 'mono') return 'ui-monospace, Consolas, monospace';
+  return `"${id}", system-ui, sans-serif`;
 }
 
 // ---- Theme tokens ----

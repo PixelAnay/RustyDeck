@@ -8,57 +8,48 @@ async function openDemo(page: Page): Promise<void> {
 }
 
 const list = (page: Page) => page.getByRole('region', { name: 'Widgets on this page' });
-const head = (page: Page, name: string) => list(page).getByRole('button', { name: new RegExp(`^${name}`) });
+const row = (page: Page, name: string) => list(page).locator('.entry', { hasText: name });
+const pick = (page: Page, name: string) => row(page, name).locator('.pick');
 
-test('lists the widgets of the page and expands one in place to its options', async ({ page }) => {
+test('lists the widgets of the page as a plain list with no option forms', async ({ page }) => {
   await openDemo(page);
   await expect(list(page).locator('.entry')).toHaveCount(2);
-  const clock = head(page, 'Clock');
-  await expect(clock).toHaveAttribute('aria-expanded', 'false');
-  await clock.focus();
-  await page.keyboard.press('Enter');
-  await expect(clock).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('heading', { name: 'Options for Clock' })).toBeVisible();
-
-  await list(page).getByRole('switch', { name: 'Show seconds' }).check();
-  await expect(page.getByText('All changes saved')).toBeVisible();
-  await expect(page.locator('#inspector').getByRole('switch', { name: 'Show seconds' })).toBeChecked();
-  await expect(list(page).getByRole('button', { name: 'Show on canvas' })).toBeVisible();
+  await expect(row(page, 'Clock')).toContainText(/Clock, \d+ by \d+ cells/);
+  await expect(list(page).getByRole('switch')).toHaveCount(0);
+  await expect(list(page).locator('[aria-expanded]')).toHaveCount(0);
+  await expect(list(page).locator('input, select, textarea')).toHaveCount(0);
 });
 
-test('keeps selection in sync and opens one entry at a time', async ({ page }) => {
+test('selecting a row selects the widget on the canvas and the right panel follows', async ({ page }) => {
   await openDemo(page);
-  await head(page, 'Clock').click();
-  await head(page, 'Metric').click();
-  await expect(head(page, 'Clock')).toHaveAttribute('aria-expanded', 'false');
-  await expect(head(page, 'Metric')).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('.box', { hasText: 'Metric' })).toHaveAttribute('aria-pressed', 'true');
+  await pick(page, 'Clock').click();
+  await expect(pick(page, 'Clock')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.box', { hasText: 'Clock' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Options for Clock' })).toBeVisible();
+
+  await pick(page, 'Metric').click();
+  await expect(pick(page, 'Clock')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('heading', { name: 'Options for Metric' })).toBeVisible();
 
   await page.locator('.box', { hasText: 'Clock' }).click();
-  await expect(head(page, 'Clock')).toHaveAttribute('aria-expanded', 'true');
-  await expect(head(page, 'Metric')).toHaveAttribute('aria-expanded', 'false');
-
-  await head(page, 'Clock').click();
-  await expect(head(page, 'Clock')).toHaveAttribute('aria-expanded', 'false');
+  await expect(pick(page, 'Clock')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#inspector').getByRole('tab', { name: 'Look' })).toBeVisible();
 });
 
 test('duplicates and removes from the list, with the undo notice, and shows the empty state', async ({ page }) => {
   await openDemo(page);
-  await head(page, 'Clock').click();
-  await list(page).getByRole('button', { name: 'Duplicate' }).click();
+  await list(page).getByRole('button', { name: 'Duplicate Clock' }).click();
   await expect(list(page).locator('.entry')).toHaveCount(3);
-  await list(page).getByRole('button', { name: 'Remove widget' }).click();
+  await list(page).getByRole('button', { name: /^Remove widget Clock/ }).last().click();
   await expect(page.getByRole('button', { name: 'Undo' }).first()).toBeVisible();
   await expect(list(page).locator('.entry')).toHaveCount(2);
 
   for (const n of ['Clock', 'Metric']) {
-    await head(page, n).click();
-    await list(page).getByRole('button', { name: 'Remove widget' }).click();
+    await list(page).getByRole('button', { name: `Remove widget ${n}` }).first().click();
   }
   await expect(list(page).getByText('No widgets on this page yet.')).toBeVisible();
   await expect(list(page).getByText('Pick one from the catalog below.')).toBeVisible();
 });
-
 test('tells the truth about what this PC can do and links to where things are set up', async ({ page }) => {
   await openDemo(page);
   await expect(page.getByText('Needs access')).toHaveCount(0);
