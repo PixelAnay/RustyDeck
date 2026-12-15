@@ -361,7 +361,9 @@ impl Automation {
 
     /// `GET /api/webhooks`: no key, only whether one exists.
     pub fn webhook_json(&self) -> Value {
-        let (cfg, values) = (lock(&self.inner).webhook.clone(), self.push_list());
+        // Two statements on purpose: the guard from the first lock must be dropped before push_list locks again.
+        let cfg = lock(&self.inner).webhook.clone();
+        let values = self.push_list();
         json!({
             "requireKey": cfg.require_key,
             "keySet": cfg.key_hash.is_some(),

@@ -317,3 +317,18 @@ async fn a_rule_fires_runs_its_actions_and_undoes() {
     );
     assert!(Automation::validate_rules(&json!({"rules": [{"id": "bad"}]})).is_err());
 }
+
+#[test]
+fn webhook_json_does_not_deadlock() {
+    // GET /api/webhooks locked the state twice in one statement and hung the whole agent.
+    let dir = tempfile::tempdir().unwrap();
+    let (_hub, auto, _state) = setup(dir.path());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        tx.send(auto.webhook_json()).ok();
+    });
+    let v = rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("webhook_json returned");
+    assert_eq!(v["keySet"], false);
+}
