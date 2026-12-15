@@ -1479,8 +1479,8 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [x] M6.2 Windows media sessions (event-driven) and artwork assets; master volume.
 - [x] M6.3 Shortcuts: launch, keys, text, macro, cycle, toggle, number input; editor screen with Test button.
 - [x] M6.4 Windows audio mixer: devices, per-app sessions, defaults; `audio-mixer`, `microphone` widgets.
-- [ ] M6.5 Linux media (MPRIS via zbus) and volume; macOS media and volume.
-- [ ] M6.6 Linux and macOS input adapters with capability flags (X11, Wayland, Accessibility).
+- [-] M6.5 Linux media (MPRIS via zbus) and volume; macOS media and volume. Ignored: owner chose Windows only for now.
+- [-] M6.6 Linux and macOS input adapters with capability flags (X11, Wayland, Accessibility). Ignored: owner chose Windows only for now.
 - [x] M6.7 `processes`, `gpu`, `on-air`, `pc-apps`, `power` widgets.
 - [x] M6.8 Capability reporting in the editor (badges, explanations).
   - Agent side done for M6.3 (macro, cycle, toggle, number; launch/keys/text existed), M6.4 (mixer, udio.devices, udio.mic, actions), M6.7 (sys.procs, sys.gpu, sys.privacy, sys.apps, sys.power) and M6.8 (caps.details). Topics and payloads: docs/topics-m6.md. Not done: editor screens, widgets, Test button, Linux/macOS.
@@ -1531,12 +1531,12 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 > Note (worker wD): the rd-integrations crate implements M10.1 to M10.6 (clients, topic payloads and action entry points, tested with mock servers). Agent-side wiring (Source and action registration, config loading) is still to do. Payloads: docs/topics-m10.md.
 
 ### M11. Release 1.0
-- [ ] M11.1 Release pipeline: all targets, checksums, minisign signature, provenance attestation.
+- [ ] M11.1 Release pipeline: Windows and Android, checksums, minisign signature, provenance attestation.
 - [ ] M11.2 Agent self-update with signature verification; phone app update over Wi-Fi.
-- [ ] M11.3 Installers: Windows per-user installer, Linux script + systemd unit, macOS dmg + menu bar.
-- [ ] M11.4 Code signing applications (SignPath for Windows; decide on macOS notarization).
+- [ ] M11.3 Installers: Windows per-user installer. (Linux and macOS installers ignored for now.)
+- [ ] M11.4 Code signing applications (SignPath for Windows; macOS notarization ignored for now).
 - [ ] M11.5 `PRIVACY.md`, `SECURITY.md`, `docs/GUIDE.md` complete; public demo on GitHub Pages.
-- [ ] M11.6 Performance budgets measured on all platforms and recorded.
+- [ ] M11.6 Performance budgets measured on Windows and the phone and recorded.
 - [ ] M11.7 Security review pass (route table, plugin sandbox, pairing) by a fresh agent with no prior context.
 - [ ] M11.8 **Release 1.0.0.**
 
@@ -1580,6 +1580,7 @@ change if revised.
 | D-021 | `--lan` opens a separate browser listener (port 47601) serving `/panel` and `/ws` only; `act` is refused there until pairing (M5) | Each listener has its own router; no `/api` is reachable from the network |
 | D-022 | USB listener authenticates the device key in the `X-RustyDeck-Key` header at the WebSocket upgrade, not in `hello` | The session loop reads `hello` itself; checking at upgrade rejects bad callers before any session exists |
 | D-023 | Log files rotate daily and keep 5 files | tracing-appender cannot rotate by size; revisit if size caps matter |
+| D-024 | Linux and macOS work is ignored for now: M6.5, M6.6 are marked [-], and M11.1, M11.3, M11.4, M11.6 cover Windows and Android only | Owner decision. Revisit after 1.0 |
 
 ## 22. Risks and open questions
 
