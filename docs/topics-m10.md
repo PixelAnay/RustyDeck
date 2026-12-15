@@ -17,6 +17,25 @@ under the keys listed below and are never part of any payload. When a poll fails
 | `calendar.agenda` | 30 s | `calendar` | agenda and next-up widgets |
 | `feeds.items` | 60 s (feeds refresh every 15 min or more) | `feeds` | feed widgets |
 
+## Item ids and `link.open`
+
+`github.state`, `feeds.items` and `calendar.agenda` items are what the phone shows, and the phone never sends or holds a
+URL. So the agent rewrites each payload before it publishes it (`links.rs`):
+
+- Every item gets a stable `id` and `linked` (`true` when the item has an http(s) link). `url` (GitHub, calendar) and
+  `link` (feeds) are **removed** from what is sent. The agent keeps `id` to URL in a private table, replaced on every
+  publish of that topic.
+- Ids: `pr:<repo>#<number>` and `ci:<repo>:<workflow>:<branch>` (GitHub), `item:<12 hex>` (feeds, a hash of feed, link
+  and title), `ev:<12 hex>` (calendar, a hash of calendar, uid and start, so each repeat of a recurring event has its own).
+- Calendar events use the iCalendar `URL` property, or a `LOCATION` that is itself an http(s) link (video calls).
+
+Action `link.open` (risk `confirm`, 4 per second): `{ "topic": "github.state" | "feeds.items" | "calendar.agenda", "id": "<item id>" }`.
+The agent looks the id up in its own table for that topic and opens the URL with the default browser on the PC
+(`ShellExecuteW` on Windows, `xdg-open` or `open` elsewhere, URL as a single argument, no shell). Errors: unknown topic,
+missing id or an id that is not in the last payload (it may have left the list) is `invalid_args`; a topic that has not
+published yet is `not_available`. Only `http` and `https` URLs are ever stored or opened. The risk is `confirm` because a
+browser window opening on the PC is a visible side effect, the registry floor for those (the same as `launch`).
+
 ## `ha.entities`
 
 ```json
@@ -76,19 +95,19 @@ because starting goes live; the panel should ask for a confirm).
 ```json
 {
   "ok": true, "error": null,
-  "review_requests": [ { "repo": "o/r", "number": 42, "title": "Fix it", "author": "ann",
-                         "url": "https://github.com/o/r/pull/42", "draft": false, "updated": "2026-01-02T03:04:05Z" } ],
+  "review_requests": [ { "id": "pr:o/r#42", "linked": true, "repo": "o/r", "number": 42, "title": "Fix it", "author": "ann",
+                         "draft": false, "updated": "2026-01-02T03:04:05Z" } ],
   "my_prs": [],
-  "ci": [ { "repo": "o/r", "workflow": "CI", "branch": "main", "state": "failing",
-            "url": "https://github.com/o/r/actions/runs/1", "created": "2026-01-02T03:04:05Z" } ]
+  "ci": [ { "id": "ci:o/r:CI:main", "linked": true, "repo": "o/r", "workflow": "CI", "branch": "main", "state": "failing",
+            "created": "2026-01-02T03:04:05Z" } ]
 }
 ```
 
 - `ci[].state` is `running`, `passing`, `failing`, `cancelled` or `unknown`. One entry per workflow and branch (the newest
   run), for the repositories in `github.repos`.
 - `ok` is true when at least one query worked; `error` lists the parts that failed ("gh is not logged in: run `gh auth login`").
-- Read-only: no actions. Needs the `gh` CLI (`github.gh_path` overrides the path). No keyring entry: `gh` holds the login.
-- Open links through the agent's open-link action by URL id, never as a raw `href` from the panel.
+- The payload carries no `url`; open an item with `link.open` and its `id`. Read-only otherwise. Needs the `gh` CLI (`github.gh_path` overrides the path). No keyring entry: `gh` holds the login.
+- Open links with `link.open` by item id, never as a raw `href` from the panel.
 
 ## `calendar.agenda`
 
@@ -96,15 +115,16 @@ because starting goes live; the panel should ask for a confirm).
 {
   "ok": true, "error": null,
   "days": [ { "date": "2026-01-06", "events": [
-    { "uid": "a1", "title": "Standup", "location": "Room 4", "calendar": "Work", "all_day": false,
+    { "id": "ev:0a1b2c3d4e5f", "linked": false, "uid": "a1", "title": "Standup", "location": "Room 4", "calendar": "Work", "all_day": false,
       "start": "2026-01-06T08:00:00Z", "end": "2026-01-06T08:30:00Z" },
-    { "uid": "h1", "title": "Holiday", "location": null, "calendar": "Home", "all_day": true,
+    { "id": "ev:1a2b3c4d5e6f", "linked": false, "uid": "h1", "title": "Holiday", "location": null, "calendar": "Home", "all_day": true,
       "start": "2026-01-10", "end": "2026-01-12" } ] } ],
-  "next_up": { "uid": "a1", "title": "Standup", "location": "Room 4", "calendar": "Work", "all_day": false,
+  "next_up": { "id": "ev:0a1b2c3d4e5f", "linked": false, "uid": "a1", "title": "Standup", "location": "Room 4", "calendar": "Work", "all_day": false,
                "start": "2026-01-06T08:00:00Z", "end": "2026-01-06T08:30:00Z" }
 }
 ```
 
+- Event `url` is not sent either (see Item ids above).
 - `days` start at today (in `calendar.timezone`, default the PC zone) and cover `days_ahead` days (1 to 60, default 7).
   Only days with events appear. Within a day: all-day events first, then by start time.
 - Timed `start` and `end` are RFC 3339 UTC: convert to the display zone in the panel. All-day `start` is a date and
@@ -125,13 +145,13 @@ because starting goes live; the panel should ask for a confirm).
 {
   "ok": true, "error": null,
   "feeds": [ { "id": "feed1", "title": "Example", "ok": true, "error": null } ],
-  "items": [ { "feed": "feed1", "title": "First post", "link": "https://example.com/1",
+  "items": [ { "id": "item:0a1b2c3d4e5f", "linked": true, "feed": "feed1", "title": "First post",
                "published": "2026-01-06T08:00:00Z", "summary": "Hello world again" } ]
 }
 ```
 
 - Items from all feeds, newest first, at most `feeds.max_items` (default 30). Undated items go last.
-- `link` is only ever `http(s)`; `summary` is plain text cut at 280 characters; `published` is RFC 3339 UTC or `null`.
+- The link is only ever `http(s)` and is not sent: use `id` with `link.open`. `summary` is plain text cut at 280 characters; `published` is RFC 3339 UTC or `null`.
 - A failing feed keeps its last good items and shows `ok: false` in `feeds`. A `Retry-After` from the server is honored.
 - OPML import: `rd_integrations::feeds::import_opml(xml)` returns `[ { id, title, url } ]` ready to store in `feeds.feeds`
   (the editor calls it on a file the user picks; entries with non-http(s) URLs are dropped).

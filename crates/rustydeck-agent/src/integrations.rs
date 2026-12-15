@@ -39,6 +39,7 @@ use tokio_util::sync::CancellationToken;
 use crate::actions::{ActionError, ActionSpec, Actions, Executor, Risk};
 use crate::demand;
 use crate::hub::Hub;
+use crate::links;
 use crate::server::AppState;
 use crate::source::{Source, SourceCtx, SourceError, TopicSpec};
 use crate::sources::state as phone_state;
@@ -170,6 +171,9 @@ pub struct Integrations {
     mqtt: Mutex<Option<MqttHandle>>,
     /// Set while the OBS source holds a session.
     obs: tokio::sync::Mutex<Option<ObsSession>>,
+    /// Item id to URL per topic, from the last payload each source published (link.open).
+    links: Mutex<std::collections::HashMap<String, links::LinkTable>>,
+    opener: Mutex<Arc<dyn links::LinkOpener>>,
 }
 
 impl Integrations {
@@ -181,7 +185,26 @@ impl Integrations {
             actions,
             mqtt: Mutex::new(None),
             obs: tokio::sync::Mutex::new(None),
+            links: Mutex::new(std::collections::HashMap::new()),
+            opener: Mutex::new(Arc::new(links::SystemOpener)),
         })
+    }
+
+    /// Replace how link.open opens a URL (tests).
+    pub fn set_link_opener(&self, opener: Arc<dyn links::LinkOpener>) {
+        *self.opener.lock().unwrap_or_else(PoisonError::into_inner) = opener;
+    }
+
+    /// Strip the URLs out of a payload about to be published and remember them for link.open.
+    fn publish_value(&self, topic: &str, mut value: Value) -> Value {
+        if links::TOPICS.contains(&topic) {
+            let table = links::prepare(topic, &mut value);
+            self.links
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(topic.to_owned(), table);
+        }
+        value
     }
 
     /// The current configuration.
@@ -219,6 +242,23 @@ impl Integrations {
                 Err(e)
             }
         }
+    }
+
+    /// link.open: find the URL in the agent's own last payload and open it on this PC.
+    async fn open_link(&self, args: &Value) -> Result<(), ActionError> {
+        let url = {
+            let tables = self.links.lock().unwrap_or_else(PoisonError::into_inner);
+            links::resolve(args, &tables)?
+        };
+        let opener = self
+            .opener
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        tokio::task::spawn_blocking(move || opener.open(&url))
+            .await
+            .map_err(|e| ActionError::Failed(e.to_string()))?
+            .map_err(ActionError::Failed)
     }
 
     fn mqtt_handle(&self) -> Option<MqttHandle> {
@@ -427,7 +467,7 @@ impl Source for PollSource {
                             v = client.poll() => v,
                             () = ctx.cancelled().cancelled_owned() => return Ok(()),
                         };
-                        ctx.publish(topic, value);
+                        ctx.publish(topic, host.publish_value(topic, value));
                         tokio::select! {
                             () = tokio::time::sleep(ctx.interval()) => {}
                             r = rx.changed() => {
@@ -604,6 +644,7 @@ pub fn start(
     grace: Duration,
 ) -> IntegrationsHandle {
     actions.set_extra_group("phone", phone_state::phone_action_specs());
+    actions.set_extra_group("links", vec![links::action_spec()]);
     let host = Integrations::new(secrets, actions);
     let _ = cell.set(host.clone());
     let poll = |id: &'static str, topic: &'static str, secs: u64, make: Make| -> Arc<dyn Source> {
@@ -772,6 +813,12 @@ impl Executor for IntegrationExecutor {
                     self.run(host, spec, args).await
                 }
                 "phone" => phone_state::run_phone_action(&self.hub, spec, args),
+                "link" => {
+                    let host = self.cell.get().ok_or_else(|| {
+                        ActionError::NotAvailable("integrations are not running".into())
+                    })?;
+                    host.open_link(args).await
+                }
                 _ => self.inner.execute(spec, args).await,
             }
         })

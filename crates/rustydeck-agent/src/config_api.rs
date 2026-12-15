@@ -17,15 +17,24 @@ use crate::hub::Hub;
 use crate::sources::default_layout;
 
 /// `devices.toml` is not here on purpose: it holds token hashes and belongs to the pairing store (`/api/devices`).
-const FIXED: [&str; 6] = [
+const FIXED: [&str; 8] = [
     "settings",
     "actions",
     "rules",
     "integrations",
     "appearance",
     "themes",
+    "weather",
+    "phone",
 ];
-const PUBLIC_SETTINGS: [&str; 4] = ["units", "clock24h", "language", "theme"];
+const PUBLIC_SETTINGS: [&str; 6] = [
+    "units",
+    "clock24h",
+    "language",
+    "theme",
+    "accent",
+    "brightness",
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -245,6 +254,8 @@ pub struct ConfigApi {
     rules_hook: std::sync::OnceLock<RulesHook>,
     /// Receives the `integrations` section when it loads or is saved (`integrations::Integrations::apply`).
     integrations_hook: std::sync::OnceLock<RulesHook>,
+    /// Receives the `weather` section when it loads or is saved (`weather::Weather::apply`).
+    weather_hook: std::sync::OnceLock<RulesHook>,
     /// Custom fonts, listed in the `appearance` topic.
     fonts: std::sync::OnceLock<Arc<crate::fonts::Fonts>>,
 }
@@ -276,6 +287,7 @@ impl ConfigApi {
             actions,
             rules_hook: std::sync::OnceLock::new(),
             integrations_hook: std::sync::OnceLock::new(),
+            weather_hook: std::sync::OnceLock::new(),
             fonts: std::sync::OnceLock::new(),
         });
         let mut all: Vec<Section> = FIXED.iter().copied().map(Section::Fixed).collect();
@@ -332,6 +344,20 @@ impl ConfigApi {
                     }
                 }
                 Err(e) => tracing::warn!(error = %e, "cannot read the rules file"),
+            }
+        }
+    }
+
+    /// Register the weather consumer and feed it the current `weather` section at once.
+    pub fn set_weather_hook(&self, hook: RulesHook) {
+        if self.weather_hook.set(hook).is_ok() {
+            match self.get(&Section::Fixed("weather")) {
+                Ok(v) => {
+                    if let Some(h) = self.weather_hook.get() {
+                        h(&v.data);
+                    }
+                }
+                Err(e) => tracing::warn!(error = %e, "cannot read the weather section"),
             }
         }
     }
@@ -395,7 +421,16 @@ impl ConfigApi {
         match section {
             Section::Fixed("appearance") => validate_appearance(data).map_err(ApiError::Invalid)?,
             Section::Fixed("themes") => validate_themes(data).map_err(ApiError::Invalid)?,
+            Section::Fixed("phone") => {
+                crate::phone_config::validate(data).map_err(ApiError::Invalid)?;
+            }
+            Section::Fixed("settings") => {
+                crate::public_settings::validate(data).map_err(ApiError::Invalid)?;
+            }
             _ => {}
+        }
+        if matches!(section, Section::Fixed("weather")) {
+            crate::weather::validate(data).map_err(ApiError::Invalid)?;
         }
         if matches!(section, Section::Fixed("integrations")) {
             crate::integrations::validate(data).map_err(ApiError::Invalid)?;
@@ -441,8 +476,16 @@ impl ConfigApi {
                 self.hub.publish("settings.public", Value::Object(public));
             }
             Section::Fixed("appearance" | "themes") => self.publish_appearance(),
+            Section::Fixed("phone") => self
+                .hub
+                .publish("phone.care", crate::phone_config::payload(data)),
             Section::Fixed("rules") => {
                 if let Some(hook) = self.rules_hook.get() {
+                    hook(data);
+                }
+            }
+            Section::Fixed("weather") => {
+                if let Some(hook) = self.weather_hook.get() {
                     hook(data);
                 }
             }
@@ -807,6 +850,31 @@ mod tests {
         assert_eq!(s["units"], "imperial");
         assert_eq!(s["clock24h"], false);
         assert!(s.get("secret").is_none());
+    }
+
+    #[test]
+    fn accent_and_brightness_are_validated_and_published() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, hub) = api(dir.path());
+        let s = Section::parse("settings").expect("s");
+        let rev = api.get(&s).expect("get").revision;
+        for bad in [
+            json!({"accent": "orange"}),
+            json!({"brightness": 101}),
+            json!({"brightness": "bright"}),
+        ] {
+            assert!(
+                matches!(api.put(&s, &rev, &bad), Err(ApiError::Invalid(_))),
+                "{bad}"
+            );
+        }
+        let mut data = api.get(&s).expect("get").data;
+        data["accent"] = json!("#ff8800");
+        data["brightness"] = json!(40);
+        api.put(&s, &rev, &data).expect("put");
+        let (_, p) = hub.snapshot("settings.public").expect("topic");
+        assert_eq!(p["accent"], "#ff8800");
+        assert_eq!(p["brightness"], 40);
     }
 
     #[test]

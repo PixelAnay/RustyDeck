@@ -1,6 +1,7 @@
 import type { FetchFn } from './api';
 import type { SocketLike } from './hub';
 import { PAIRED_TOPIC, type PairedDevice, type PairingResult, type PairKind, type PairingStart, type WifiStatus } from './pairing';
+import { phoneProblem } from './mock-phone';
 import { createAutomationMock, DEMO_CAPS, type AutomationMock } from './mock-automation';
 import { USB_TOPIC, type UsbDevice } from './usb';
 
@@ -87,6 +88,7 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
   store.set('rules', { revision: 1, data: { rules: [] } });
   store.set('appearance', { revision: 1, data: { schema: 1, profile: {}, pages: {}, widgets: {} } });
   store.set('themes', { revision: 1, data: { schema: 1, themes: [] } });
+  store.set('phone', { revision: 1, data: { schema: 1 } });
   store.set('settings', { revision: 1, data: { schema: 1, onboarded: options.onboarded ?? true } });
 
   let devices: UsbDevice[] = options.devices ?? [demoPhone()];
@@ -372,8 +374,13 @@ export function createMockAgent(options: MockOptions = {}): MockAgent {
         const headers = new Headers(init?.headers);
         const sent = headers.get('If-Match')?.replace(/"/g, '');
         if (sent !== `demo-${entry.revision}`) return json(409, view(entry));
+        const body = JSON.parse(String(init?.body ?? 'null')) as unknown;
+        if (section === 'phone') {
+          const problem = phoneProblem(body);
+          if (problem) return json(400, { error: 'invalid', message: problem });
+        }
         entry.revision += 1;
-        entry.data = JSON.parse(String(init?.body ?? 'null')) as unknown;
+        entry.data = body;
         return json(200, view(entry));
       }
     }

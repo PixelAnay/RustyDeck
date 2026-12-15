@@ -1,4 +1,4 @@
-﻿# RustyDeck blueprint
+# RustyDeck blueprint
 
 The complete technical plan for RustyDeck: what we build, how it is structured, how the parts talk, how it stays secure
 and light, which features of the original PhoneBox we carry over, and the ordered TODO list.
@@ -1582,6 +1582,9 @@ change if revised.
 | D-023 | Log files rotate daily and keep 5 files | tracing-appender cannot rotate by size; revisit if size caps matter |
 | D-024 | Linux and macOS work is ignored for now: M6.5, M6.6 are marked [-], and M11.1, M11.3, M11.4, M11.6 cover Windows and Android only | Owner decision. Revisit after 1.0 |
 | D-025 | Editor uses dotted lines for every border and divider (`--line`, `--line-soft`), square corners everywhere (radius tokens are 0, switches are square), no card boxes, and a Layout screen that fills the viewport with internally scrolling zones | Owner direction: minimal, modern, clean. The panel is unchanged. Found while doing it: visually hidden text inside a scrolling zone escaped its clip because the zone was not positioned, which made the Layout page 3400 px tall. Zones are now `position: relative` |
+| D-026 | Artwork (/asset/<id>) is served on the Wi-Fi listener to paired devices and the paired browser cookie, read only | Phones on Wi-Fi had no album art. The route sits behind the same device_auth_read layer as fonts, ids come only from the agent's in-memory asset store (rt- + hex, no path input), 2 MB cap, image sniffing, 
+osniff. Security decision; row added to SECURITY.md |
+| D-027 | link.open action (risk confirm) opens item links on the PC; integration payloads carry an item id and linked, never a URL | The phone must not send or hold URLs. The agent keeps url/link of GitHub, feed and calendar items in a private id-to-URL table built from its last published payload, accepts only http(s), and opens it with ShellExecute (Windows) or xdg-open/open without a shell. confirm is the registry floor for a visible side effect (same as launch). Security decision |
 
 ## 22. Risks and open questions
 

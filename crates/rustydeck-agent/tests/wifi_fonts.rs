@@ -1,4 +1,4 @@
-//! Custom fonts on the Wi-Fi listener: read-only, paired devices only, no artwork route next to them.
+//! Custom fonts on the Wi-Fi listener: read-only, paired devices only (artwork is in `wifi_assets.rs`).
 
 use std::sync::Arc;
 
@@ -49,7 +49,7 @@ async fn paired_devices_read_fonts_and_nobody_else_does() {
     )
     .await;
     assert_eq!(browser.status, StatusCode::OK);
-    // A cookie never opens the writable or artwork routes; there are none on this listener.
+    // An unknown artwork id is a 404 (artwork itself is covered in `wifi_assets.rs`).
     let art = get(
         vec![("authorization", format!("Bearer {token}"))],
         "/asset/abc",

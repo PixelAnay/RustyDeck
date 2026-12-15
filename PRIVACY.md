@@ -35,7 +35,8 @@ point it. All of them run only while a widget or rule on a page needs them.
 | Calendar (ICS) | The calendar URL you enter | A plain GET of that URL | Secret ICS links are stored like other secrets |
 | Feeds (RSS and Atom) | The feed URLs you enter | A plain GET of each URL | |
 | Declarative plugins | Only the hosts the plugin lists under `permissions.network` and you approved | What the plugin declares, with secrets you gave it | A plugin that lists no hosts cannot make web requests. Changing the list needs your approval again |
-| Weather widget (planned) | Open-Meteo | The coordinates of the place you pick | Only while a weather widget is on a page. Not built yet |
+| Weather (Open-Meteo) | `api.open-meteo.com` | The latitude and longitude of the place you picked, and the user agent `RustyDeck`. No name, no PC data. Open-Meteo sees your IP address, as any web server does | **Off.** Needs `enabled = true` and a place in the `weather` settings. Runs only while a weather widget is on a page, one request every 10 minutes |
+| Weather place search (Open-Meteo) | `geocoding-api.open-meteo.com` | The text you type into the place search, and the user agent `RustyDeck` | Only when you run a search in the editor. Nothing is sent in the background |
 
 Plugins that run a program (command or process providers) can do whatever the permissions you approved allow. Read the
 review screen before approving. See [docs/PLUGINS.md](docs/PLUGINS.md) when it is present.

@@ -2,7 +2,7 @@
 //!
 //! - [`local_router`]: loopback only. Host and Origin are pinned (DNS rebinding, CSRF); `/api/*` needs the local
 //!   session cookie or the bearer token. Serves the panel at `/panel/`, the editor at `/editor/` and artwork at
-//!   `/asset/<id>` (also on the USB listener, never on the Wi-Fi one). Fonts at `/asset/font/<id>` are served on all three.
+//!   `/asset/<id>` (local, USB and, for paired devices, Wi-Fi). Fonts at `/asset/font/<id>` are served on all three.
 //! - [`lan_router`]: the Wi-Fi listener (HTTPS, served by `wifi`). `/ws` for paired devices only (device token or
 //!   browser cookie), `POST /pair/claim`, `/healthz`, and the panel at `/panel/` while the browser panel is on. No
 //!   `/api`, so the editor can never be reached from the network. Host header is pinned to this PC's addresses.
@@ -63,6 +63,8 @@ pub struct AppState {
     pub integrations: Option<Arc<crate::integrations::Integrations>>,
     /// Custom fonts (`/api/fonts`, `/asset/font/<id>`). `None` answers 503 or 404.
     pub fonts: Option<Arc<crate::fonts::Fonts>>,
+    /// Weather provider and place search (`/api/weather/search`). `None` answers 503.
+    pub weather: Option<Arc<crate::weather::Weather>>,
 }
 
 /// What a session may do. Every session that reaches the hub is authenticated; browsers lack dangerous actions.
@@ -95,6 +97,7 @@ impl AppState {
             plugins: None,
             integrations: None,
             fonts: None,
+            weather: None,
         }
     }
 
@@ -143,6 +146,12 @@ impl AppState {
     #[must_use]
     pub fn with_integrations(mut self, i: Arc<crate::integrations::Integrations>) -> Self {
         self.integrations = Some(i);
+        self
+    }
+
+    #[must_use]
+    pub fn with_weather(mut self, weather: Arc<crate::weather::Weather>) -> Self {
+        self.weather = Some(weather);
         self
     }
 
@@ -202,6 +211,7 @@ pub fn local_router_with_editor(
         .merge(crate::plugins_api::local_routes())
         .merge(crate::integrations::local_routes())
         .merge(crate::fonts::local_routes())
+        .merge(crate::weather::local_routes())
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
         // Session bootstrap takes no cookie: GET reports whether there is one, POST trades the token for it.
         .route("/session", post(login).get(session_info))
@@ -235,7 +245,7 @@ pub fn local_router_with_editor(
         .with_state(state)
 }
 
-/// `GET /asset/<id>`: artwork from the in-memory store. Local and USB listeners only.
+/// `GET /asset/<id>`: artwork from the in-memory store. Local, USB and (device auth, read only) Wi-Fi.
 async fn asset(State(st): State<AppState>, Path(id): Path<String>) -> Response {
     st.assets.response(&id)
 }
@@ -250,8 +260,9 @@ pub fn lan_router(state: AppState, panel_dir: PathBuf) -> Router {
             state.clone(),
             pairing::http::device_auth,
         ));
-    // Custom fonts for the panel: the same device auth, read only. Artwork is not served here.
+    // Custom fonts and artwork for the panel: the same device auth, read only, ids from the agent's own stores.
     let fonts = Router::new()
+        .route("/asset/{id}", get(asset))
         .route("/asset/font/{id}", get(crate::fonts::serve))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

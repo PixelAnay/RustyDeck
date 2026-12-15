@@ -158,6 +158,8 @@ pub struct Event {
     pub uid: String,
     pub summary: String,
     pub location: Option<String>,
+    /// The `URL` property, kept only when it is an http(s) link.
+    pub url: Option<String>,
     pub start: Stamp,
     pub end: Option<Stamp>,
     pub duration: Option<Duration>,
@@ -338,6 +340,13 @@ pub fn parse_ics(text: &str) -> ParsedCalendar {
 }
 
 /// `Ok(None)`: not an event we can show (no start). `Err`: unsupported recurrence.
+fn is_http_url(u: &str) -> bool {
+    let l = u.to_ascii_lowercase();
+    (l.starts_with("http://") || l.starts_with("https://"))
+        && u.len() <= 2048
+        && !u.bytes().any(|b| b.is_ascii_control() || b == b' ')
+}
+
 fn event_from(props: &[Prop]) -> Result<Option<Event>, ()> {
     let find = |n: &str| props.iter().find(|p| p.name == n);
     let Some(start) = find("DTSTART").and_then(stamp_of) else {
@@ -373,6 +382,9 @@ fn event_from(props: &[Prop]) -> Result<Option<Event>, ()> {
         location: find("LOCATION")
             .map(|p| unescape(&p.value))
             .filter(|s| !s.is_empty()),
+        url: find("URL")
+            .map(|p| p.value.trim().to_owned())
+            .filter(|u| is_http_url(u)),
         end: find("DTEND").and_then(stamp_of),
         duration: find("DURATION").and_then(|p| parse_duration(&p.value)),
         exdates: stamps("EXDATE"),
@@ -392,6 +404,8 @@ pub struct Instance {
     pub uid: String,
     pub title: String,
     pub location: Option<String>,
+    /// http(s) link of the event. The agent keeps it internal; the phone only sees an item id.
+    pub url: Option<String>,
     pub calendar: String,
     pub all_day: bool,
     /// Timed: RFC 3339 UTC (`2026-01-05T08:00:00Z`). All-day: the date (`2026-01-05`).
@@ -521,6 +535,7 @@ fn occurrences_of(
                 uid: ev.uid.clone(),
                 title: ev.summary.clone(),
                 location: ev.location.clone(),
+                url: ev.url.clone(),
                 calendar: calendar.to_owned(),
                 all_day,
                 start: s,

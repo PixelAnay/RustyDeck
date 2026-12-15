@@ -41,7 +41,7 @@ const TABLE: &[(&str, &str, Expect, Expect, Expect)] = &[
     ("GET",    "/editor/",                        None,      None,      None),
     // Artwork: local and USB (the store is empty here, so an unknown id is a 404 on local; USB checks the key first).
     // Fonts are also on Wi-Fi, behind the device token or the browser cookie.
-    ("GET",    "/asset/art-00ff",                 Some(404), Some(401), None),
+    ("GET",    "/asset/art-00ff",                 Some(404), Some(401), Some(401)),
     ("GET",    "/asset/font/f-00ff",              Some(404), Some(401), Some(401)),
     // Pairing claim: the Wi-Fi listener only.
     ("POST",   "/pair/claim",                     None,      None,      Some(400)),
@@ -108,7 +108,7 @@ const SOURCE_ROUTES: &[(&str, &[(&str, usize)])] = &[
             ("/", 2),
             ("/ws", 2),
             ("/healthz", 2),
-            ("/asset/{id}", 1),
+            ("/asset/{id}", 2),
             ("/asset/font/{id}", 2),
             ("/api", 1),
             ("/panel", 2),

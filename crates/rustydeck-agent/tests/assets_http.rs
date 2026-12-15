@@ -60,7 +60,7 @@ fn header_of<'a>(h: &'a [(String, String)], name: &str) -> Option<&'a str> {
 }
 
 #[tokio::test]
-async fn local_serves_artwork_and_lan_does_not() {
+async fn local_serves_artwork_and_lan_needs_a_paired_device() {
     let assets = Arc::new(AssetStore::default());
     let id = assets.put("application/x-lie", PNG.to_vec()).unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -82,7 +82,7 @@ async fn local_serves_artwork_and_lan_does_not() {
 
     for path in [format!("/asset/{id}"), "/asset/art-00ff".to_string()] {
         let (s, _) = get(&lan, &path, "192.168.1.5:47601", None).await;
-        assert_eq!(s, StatusCode::NOT_FOUND, "lan {path}");
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "lan {path} without a paired device");
     }
 }
 

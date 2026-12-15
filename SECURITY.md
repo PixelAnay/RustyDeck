@@ -28,7 +28,7 @@ router source files, so a route added without a row (and an entry here) fails th
 | `GET /ws` | yes | yes | yes | local: Host and Origin pinned. USB: device key header, no `Origin`. Wi-Fi: Host pinned, then device token (`Authorization: Bearer`, phones) or `__Host-rd-browser` cookie plus matching `Origin` (browsers). Each token type works on its own channel only |
 | `GET /`, `GET /panel/*` | yes | no | only while "browser panel" is on | local: Host and Origin pinned. Wi-Fi: Host pinned. The panel files hold no secrets |
 | `GET /editor/*` | yes, when built | no | no | local: Host and Origin pinned (the editor needs the session for any `/api` call) |
-| `GET /asset/{id}` | yes | yes | no | local: Host and Origin pinned. USB: device key |
+| `GET /asset/{id}` | yes | yes | yes | local: Host and Origin pinned. USB: device key. Wi-Fi: paired device token or browser cookie, read only (same layer as the font route, no Origin needed for this GET). Ids come only from the agent's own in-memory asset store (`art-` plus hex), nothing is read from a path. 2 MB per asset, content type sniffed from the bytes (images, else `application/octet-stream`), `nosniff` (BLUEPRINT D-026) |
 | `GET`/`POST /api/session` | yes | no | no | token in body for POST; GET reports state only |
 | `/api/diagnostics`, `/api/config/*`, `/api/onboarding/*` | yes | no | no | local session cookie or local bearer token |
 | `GET /api/devices`, `POST /api/devices/{id}/rename`, `/block`, `/revoke`, `/layout` | yes | no | no | local session or bearer. Replies never carry tokens or hashes |
@@ -42,6 +42,7 @@ router source files, so a route added without a row (and an entry here) fails th
 | `POST /api/hooks/{plugin}/permission` | yes | no | no | local session or bearer (the hook program reads `local-token`). Waits for an answer on the panel, times out as deny. Body at most 64 KB |
 | `GET /api/integrations`, `PUT`/`DELETE /api/integrations/secrets/{name}`, `POST /api/integrations/feeds/import-opml` | yes | no | no | local session or bearer. Secrets are write-only (the overview says only whether one is set); names are a fixed list plus `calendar.url.<source id>`. OPML body at most 1 MB |
 | `GET /api/fonts`, `POST /api/fonts/{family}`, `POST /api/fonts/{id}/delete` | yes | no | no | local session or bearer. Upload at most 4 MB, 30 fonts, type decided by the file's first bytes (`ttf`, `otf`, `woff2`), id is a slug of the family so it never reaches a path |
+| `GET /api/weather/search?q=` | yes | no | no | local session or bearer. Sends only the query text (2 to 80 plain characters) to `geocoding-api.open-meteo.com`. At most 10 searches per 10 seconds (429 after that), up to 8 results, upstream body capped at 256 KB. Not routed on the USB or Wi-Fi listeners |
 | `GET /asset/font/{id}` | yes | yes | yes | local Host and Origin pinned, USB device key. Wi-Fi: paired device token or browser cookie, read only (a same-origin font fetch sends no Origin header, so that one GET accepts the cookie without it). Served with its own font type and `nosniff` |
 
 Pairing and the Wi-Fi listener:
@@ -56,9 +57,13 @@ Pairing and the Wi-Fi listener:
   run `dangerous` actions or start a hold for one, whatever the actions file says.
 - `act` over the Wi-Fi listener works for paired devices only and follows the registry rules (risk, rate limits,
   hold nonce). A socket without a valid token never becomes a session.
+- `link.open` (risk `confirm`, 4 per second) opens a link of a GitHub, feed or calendar item on the PC. The phone sends
+  `{topic, id}` only. The agent looks the id up in its own table of the last payload it published for that topic
+  (URLs are removed from the payload, items carry `id` and `linked`), accepts only `http` and `https`, and opens it
+  with `ShellExecuteW` (Windows) or `xdg-open`/`open` with the URL as one argument, never through a shell (BLUEPRINT D-027).
 - The Wi-Fi listener caps connections (32 at once, 8 per address) and bounds TLS handshake and header read time.
 - Known limits: hub topics have no per-client scope, so a paired device can subscribe to `devices.paired` (names,
-  no secrets). `/asset/{id}` is not served over Wi-Fi yet. IPv6 is not bound.
+  no secrets). IPv6 is not bound.
 
 ## Release integrity and updates
 

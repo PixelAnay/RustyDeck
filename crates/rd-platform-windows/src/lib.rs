@@ -10,6 +10,7 @@ pub mod autostart;
 pub mod clipboard;
 #[cfg(windows)]
 mod com;
+pub mod cputemp;
 #[cfg(windows)]
 pub mod input;
 #[cfg(windows)]

@@ -143,6 +143,9 @@ pub struct BaseSampler {
     mem_hist: Ring,
     rx_hist: Ring,
     tx_hist: Ring,
+    /// Windows thermal zones (WMI, then PDH), read at most every few seconds. Used when `sysinfo` finds no sensor.
+    #[cfg(windows)]
+    zones: rd_platform_windows::cputemp::CpuTemp,
 }
 
 impl Default for BaseSampler {
@@ -164,6 +167,8 @@ impl BaseSampler {
             mem_hist: Ring::new(HISTORY_LEN),
             rx_hist: Ring::new(HISTORY_LEN),
             tx_hist: Ring::new(HISTORY_LEN),
+            #[cfg(windows)]
+            zones: rd_platform_windows::cputemp::CpuTemp::new(),
         }
     }
 
@@ -196,7 +201,7 @@ impl BaseSampler {
             .map(sysinfo::Cpu::frequency)
             .filter(|f| *f > 0)
             .max();
-        let temp = cpu_temperature(&self.components);
+        let temp = cpu_temperature(&self.components).or_else(|| self.zone_temperature());
         self.cpu_hist.push(usage);
 
         let (used, total) = (self.sys.used_memory(), self.sys.total_memory());
@@ -236,6 +241,19 @@ impl BaseSampler {
                 net_value(rx, tx, &interfaces, &self.rx_hist, &self.tx_hist),
             ),
         ]
+    }
+}
+
+impl BaseSampler {
+    #[cfg(windows)]
+    fn zone_temperature(&mut self) -> Option<f64> {
+        self.zones.read()
+    }
+
+    #[cfg(not(windows))]
+    #[allow(clippy::unused_self)]
+    fn zone_temperature(&mut self) -> Option<f64> {
+        None
     }
 }
 
@@ -428,6 +446,16 @@ mod tests {
         );
         let net = net_value(None, None, &BTreeMap::new(), &h, &h);
         assert!(net["rxBps"].is_null());
+    }
+
+    #[test]
+    fn cpu_temperature_is_unknown_or_plausible() {
+        let mut s = BaseSampler::new();
+        let t = &s.sample()[0].1["tempC"];
+        assert!(
+            t.is_null() || t.as_f64().is_some_and(|c| (20.0..=120.0).contains(&c)),
+            "{t}"
+        );
     }
 
     #[test]

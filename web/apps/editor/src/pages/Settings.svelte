@@ -7,6 +7,7 @@
   import { loadFonts } from '../lib/automation-api';
   import type { FontEntry } from '../lib/appearance';
   import PanelSettings from '../lib/PanelSettings.svelte';
+  import PhoneSettings from '../lib/PhoneSettings.svelte';
   import AppearanceSection from '../lib/appearance/AppearanceSection.svelte';
   import ThemesSection from '../lib/appearance/ThemesSection.svelte';
   import FontsPanel from '../lib/appearance/FontsPanel.svelte';
@@ -56,6 +57,7 @@
   </section>
   {#if agent.status === 'ready'}
     <PanelSettings />
+    <PhoneSettings />
     <AppearanceSection {fonts} />
     <ThemesSection />
     <FontsPanel {fonts} onchange={refreshFonts} />

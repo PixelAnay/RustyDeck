@@ -241,6 +241,15 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
         rustydeck_agent::integrations::default_secrets(),
         demand::DEFAULT_GRACE,
     );
+    // Real weather (Open-Meteo, opt-in through the `weather` config section). Demo mode keeps its fake topics.
+    let weather = (!opts.demo).then(|| {
+        rustydeck_agent::weather::start(
+            &hub,
+            &supervisor,
+            Arc::new(rustydeck_agent::weather::WeatherClient::open_meteo()),
+            demand::DEFAULT_GRACE,
+        )
+    });
     let fonts = match rustydeck_agent::fonts::Fonts::open(&opts.dir.join("fonts")) {
         Ok(f) => Some(Arc::new(f)),
         Err(e) => {
@@ -262,6 +271,9 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
     if let Some(p) = &plugins {
         state = state.with_plugins(p.manager.clone());
     }
+    if let Some((w, _)) = &weather {
+        state = state.with_weather(w.clone());
+    }
     if let Some(f) = &fonts {
         state = state.with_fonts(f.clone());
     }
@@ -271,6 +283,10 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
             cfg.set_rules_hook(Box::new(move |v| sink.set_rules(v)));
             let integ = integrations.integrations.clone();
             cfg.set_integrations_hook(Box::new(move |v| integ.apply(v)));
+            if let Some((w, _)) = &weather {
+                let w = w.clone();
+                cfg.set_weather_hook(Box::new(move |v| w.apply(v)));
+            }
             if let Some(f) = &fonts {
                 cfg.set_fonts(f.clone());
             }

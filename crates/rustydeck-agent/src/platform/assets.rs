@@ -1,6 +1,7 @@
 //! In-memory store for small binary assets such as album artwork. Ids are derived from the content, so the same
 //! image keeps the same id. The store is bounded in bytes per asset and in the number of assets (oldest first out).
-//! [`AssetStore::response`] turns one asset into an HTTP response. Which listeners route to it is decided in\n//! `server.rs` and `usb/router.rs` (local and USB only; the Wi-Fi browser listener does not serve artwork).
+//! [`AssetStore::response`] turns one asset into an HTTP response. Which listeners route to it is decided in
+//! `server.rs` and `usb/router.rs` (local, USB and, for paired devices, Wi-Fi).
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
