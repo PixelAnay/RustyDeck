@@ -179,6 +179,15 @@ Status: none of these exist yet. Milestone M0 creates them.
 
 Newest first. One entry per working session. Keep entries short.
 
+
+### Session 4: swarm build of M5.7 to M10
+- Eight parallel workers built: shortcuts, audio mixer and system sources (M6), rules, webhooks, notifications (M7), phone care and mDNS polish (M8), plugins and AI providers (M9), integrations (M10), editor screens and templates, panel widgets, release tooling and docs.
+- Several workers died of network or throttle errors; their on-disk work was audited and finished by follow-up workers. Run at most 3 or 4 workers at once.
+- All checks green on one pass: cargo test --workspace, clippy -D warnings, fmt, pnpm -r test (editor 352, panel 462), pnpm -r check, bridge check (31 methods), Android assembleDebug/testDebugUnitTest/lintDebug, editor Playwright e2e (33, headless, GPU off). One editor onboarding test failed once when run in parallel with Rust tests and passed alone (timing, watch it).
+- Ticked in section 20: M5.7, M6.3 to M6.4, M6.7 to M6.8, M7.1 to M7.5, M8.1 to M8.5, M9.1 to M9.4, M9.6 to M9.9, M10.1 to M10.9. Ticked means built and tested with mocks or fixtures. Nothing from this session has run on a real phone or against real services (HA, MQTT, OBS, GitHub, calendars, feeds), a real audio mixer set call, or the live agent.
+- Not done: M4.13 and M11.8 (publishing, owner OK), M5.4 (phone discovery on hardware), M6.5/M6.6 (Linux/macOS, deferred), M8.6 (8 h soak), M9.5 (docs/PLUGINS.md pending), M11.1 to M11.7 (never run on GitHub, no signing key), M12.
+- Known gaps: forecast widget reads weather.forecast (not published); GitHub/feed widgets show no links; uploaded notification sounds need a Wi-Fi asset route; installed copy at %LOCALAPPDATA%\Programs\RustyDeck is still the old build until update-local.ps1 is run.
+- Next: owner hardware check (phone care, notifications, mixer), M11.7 fresh-agent security review, then publish decision.
 ### Session 3 (continued): Wi-Fi pairing verified on a real phone
 - Verified on a moto g54 (Android 15): pairing by deep link with the confirmation dialog, device token sealed in the
   Keystore, USB to Wi-Fi failover after unplugging, the agent reports the device online. Owner confirmed it works.

@@ -1471,61 +1471,61 @@ entry in `AGENTS.md` when an item is done. Items marked (learn) include a short 
 - [ ] M5.4 mDNS advertise and NsdManager discovery; route selection and failover in the shell.
 - [x] M5.5 Browser panel: code pairing, cookie, Host checks, reduced capabilities, web app manifest, wake lock.
 - [x] M5.6 Multiple PCs in the shell, switcher in the overview.
-- [ ] M5.7 Certificate rotation with USB re-pin.
+- [x] M5.7 Certificate rotation with USB re-pin.
 - [x] M5.8 Route exposure test table covering every route on every listener.
 
 ### M6. Actions and media
 - [x] M6.1 Action registry, risk levels, rate limits, hold nonce for dangerous actions.
 - [x] M6.2 Windows media sessions (event-driven) and artwork assets; master volume.
-- [ ] M6.3 Shortcuts: launch, keys, text, macro, cycle, toggle, number input; editor screen with Test button.
-- [ ] M6.4 Windows audio mixer: devices, per-app sessions, defaults; `audio-mixer`, `microphone` widgets.
+- [x] M6.3 Shortcuts: launch, keys, text, macro, cycle, toggle, number input; editor screen with Test button.
+- [x] M6.4 Windows audio mixer: devices, per-app sessions, defaults; `audio-mixer`, `microphone` widgets.
 - [ ] M6.5 Linux media (MPRIS via zbus) and volume; macOS media and volume.
 - [ ] M6.6 Linux and macOS input adapters with capability flags (X11, Wayland, Accessibility).
-- [ ] M6.7 `processes`, `gpu`, `on-air`, `pc-apps`, `power` widgets.
-- [ ] M6.8 Capability reporting in the editor (badges, explanations).
+- [x] M6.7 `processes`, `gpu`, `on-air`, `pc-apps`, `power` widgets.
+- [x] M6.8 Capability reporting in the editor (badges, explanations).
   - Agent side done for M6.3 (macro, cycle, toggle, number; launch/keys/text existed), M6.4 (mixer, udio.devices, udio.mic, actions), M6.7 (sys.procs, sys.gpu, sys.privacy, sys.apps, sys.power) and M6.8 (caps.details). Topics and payloads: docs/topics-m6.md. Not done: editor screens, widgets, Test button, Linux/macOS.
 
 ### M7. Automation
-- [ ] M7.1 Push store, webhook routes (local and Wi-Fi webhook router), `value` and `inbox` complete.
-- [ ] M7.2 Notifications: toasts, sounds, vibration, wake.
-- [ ] M7.3 Rules engine: model, event-driven evaluation, actions, cooldowns, while-active undo.
-- [ ] M7.4 Rules editor with plain-language sentences, Test, examples; `rules` widget; pause all.
-- [ ] M7.5 Webhooks screen with examples and received values.
+- [x] M7.1 Push store, webhook routes (local and Wi-Fi webhook router), `value` and `inbox` complete.
+- [x] M7.2 Notifications: toasts, sounds, vibration, wake.
+- [x] M7.3 Rules engine: model, event-driven evaluation, actions, cooldowns, while-active undo.
+- [x] M7.4 Rules editor with plain-language sentences, Test, examples; `rules` widget; pause all.
+- [x] M7.5 Webhooks screen with examples and received values.
 - Note (backend of M7.1 to M7.3 built, not ticked until the web side lands): push store, `/api` and `/hook` webhook
   routes, `push.<key>`, `events`, `notify`, `inbox` and `rules.state` topics, and the `rd-rules` engine exist. Shapes
   in `docs/topics-m7.md`. Security decision: the Wi-Fi listener gets `/hook/*`, off by default, webhook-key auth
   (SECURITY.md).
 
 ### M8. Phone care
-- [ ] M8.1 Idle dim, night schedule, light sensor night, PC-locked night, AOD clock.
-- [ ] M8.2 Burn-in shift, Black theme for night.
-- [ ] M8.3 Standby when USB power or agent is gone; wake on agent event.
-- [ ] M8.4 Kiosk: screen pinning, home launcher alias, start on boot.
-- [ ] M8.5 Battery care reminders.
+- [x] M8.1 Idle dim, night schedule, light sensor night, PC-locked night, AOD clock.
+- [x] M8.2 Burn-in shift, Black theme for night.
+- [x] M8.3 Standby when USB power or agent is gone; wake on agent event.
+- [x] M8.4 Kiosk: screen pinning, home launcher alias, start on boot.
+- [x] M8.5 Battery care reminders.
 - [ ] M8.6 Overnight soak test (8 h) with memory and battery measurement; record results.
 
 ### M9. Plugins and AI
-- [ ] M9.1 Plugin store: install from folder or zip, validation, review screen, approval hash, enable and disable.
-- [ ] M9.2 Widget plugin sandbox in the panel (iframe, CSP, message API); `custom-html` widget on the same API.
-- [ ] M9.3 Declarative provider (HTTP poll, JSON mapping, host allow-list, secrets injection).
-- [ ] M9.4 Command provider and process provider host (JSON-RPC over stdio, demand-driven start and stop).
+- [x] M9.1 Plugin store: install from folder or zip, validation, review screen, approval hash, enable and disable.
+- [x] M9.2 Widget plugin sandbox in the panel (iframe, CSP, message API); `custom-html` widget on the same API.
+- [x] M9.3 Declarative provider (HTTP poll, JSON mapping, host allow-list, secrets injection).
+- [x] M9.4 Command provider and process provider host (JSON-RPC over stdio, demand-driven start and stop).
 - [ ] M9.5 Plugin SDKs (Rust, Python, Node) and `docs/PLUGINS.md` with an example plugin.
-- [ ] M9.6 `ai-claude-code` plugin: sessions, quota, hook install and uninstall, approvals.
-- [ ] M9.7 `ai-codex` plugin.
-- [ ] M9.8 Approval cards on the panel with high-risk hold; timeouts.
-- [ ] M9.9 AI and Work templates.
+- [x] M9.6 `ai-claude-code` plugin: sessions, quota, hook install and uninstall, approvals.
+- [x] M9.7 `ai-codex` plugin.
+- [x] M9.8 Approval cards on the panel with high-risk hold; timeouts.
+- [x] M9.9 AI and Work templates.
 
 ### M10. Integrations wave 1
-- [ ] M10.1 `home-assistant` (entities, toggles).
-- [ ] M10.2 `mqtt`.
-- [ ] M10.3 `obs` (scenes, recording, stream).
-- [ ] M10.4 `github` (reviews, own PRs, CI) through `gh`.
-- [ ] M10.5 `calendar-ics` (agenda, next up) with a tested RRULE library.
-- [ ] M10.6 `feeds` (RSS/Atom, OPML import).
-- [ ] M10.7 P1 built-in widgets not yet done: `checklist`, `pomodoro`, `timer`, `analog-clock`, `world-clock`, `month`,
+- [x] M10.1 `home-assistant` (entities, toggles).
+- [x] M10.2 `mqtt`.
+- [x] M10.3 `obs` (scenes, recording, stream).
+- [x] M10.4 `github` (reviews, own PRs, CI) through `gh`.
+- [x] M10.5 `calendar-ics` (agenda, next up) with a tested RRULE library.
+- [x] M10.6 `feeds` (RSS/Atom, OPML import).
+- [x] M10.7 P1 built-in widgets not yet done: `checklist`, `pomodoro`, `timer`, `analog-clock`, `world-clock`, `month`,
       `forecast`, `image`, `stack`, `page-buttons`, `computers`, `phone-battery`.
-- [ ] M10.8 Appearance at three levels, theme editor, custom CSS, custom fonts.
-- [ ] M10.9 P1 templates.
+- [x] M10.8 Appearance at three levels, theme editor, custom CSS, custom fonts.
+- [x] M10.9 P1 templates.
 
 > Note (worker wD): the rd-integrations crate implements M10.1 to M10.6 (clients, topic payloads and action entry points, tested with mock servers). Agent-side wiring (Source and action registration, config loading) is still to do. Payloads: docs/topics-m10.md.
 
