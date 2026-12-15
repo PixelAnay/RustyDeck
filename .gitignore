@@ -19,3 +19,7 @@ target-emu/
 phonebox-main/
 target-wifi/
 target-adb/
+
+target-w*/
+__pycache__/
+*.pyc

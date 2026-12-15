@@ -1,4 +1,4 @@
-//! HTTP and WebSocket listeners. Each listener has its own router and its own auth layer (BLUEPRINT 8, 10).
+﻿//! HTTP and WebSocket listeners. Each listener has its own router and its own auth layer (BLUEPRINT 8, 10).
 //!
 //! - [`local_router`]: loopback only. Host and Origin are pinned (DNS rebinding, CSRF); `/api/*` needs the local
 //!   session cookie or the bearer token. Serves the panel at `/panel/`, the editor at `/editor/` and artwork at
@@ -59,6 +59,10 @@ pub struct AppState {
     pub automation: Option<Arc<crate::automation::Automation>>,
     /// Plugin store and runtime (`/api/plugins`, `/api/hooks`). `None` answers 503.
     pub plugins: Option<Arc<rd_plugins::manager::PluginManager>>,
+    /// Integrations wave 1 (`/api/integrations`). `None` answers 503.
+    pub integrations: Option<Arc<crate::integrations::Integrations>>,
+    /// Custom fonts (`/api/fonts`, `/asset/font/<id>`). `None` answers 503 or 404.
+    pub fonts: Option<Arc<crate::fonts::Fonts>>,
 }
 
 /// What a session may do. Every session that reaches the hub is authenticated; browsers lack dangerous actions.
@@ -89,6 +93,8 @@ impl AppState {
             wifi: None,
             automation: None,
             plugins: None,
+            integrations: None,
+            fonts: None,
         }
     }
 
@@ -131,6 +137,18 @@ impl AppState {
     #[must_use]
     pub fn with_plugins(mut self, plugins: Arc<rd_plugins::manager::PluginManager>) -> Self {
         self.plugins = Some(plugins);
+        self
+    }
+
+    #[must_use]
+    pub fn with_integrations(mut self, i: Arc<crate::integrations::Integrations>) -> Self {
+        self.integrations = Some(i);
+        self
+    }
+
+    #[must_use]
+    pub fn with_fonts(mut self, fonts: Arc<crate::fonts::Fonts>) -> Self {
+        self.fonts = Some(fonts);
         self
     }
 
@@ -182,6 +200,8 @@ pub fn local_router_with_editor(
         .merge(pairing::http::local_routes())
         .merge(crate::automation::webhook::local_routes())
         .merge(crate::plugins_api::local_routes())
+        .merge(crate::integrations::local_routes())
+        .merge(crate::fonts::local_routes())
         .layer(middleware::from_fn_with_state(state.clone(), require_auth))
         // Session bootstrap takes no cookie: GET reports whether there is one, POST trades the token for it.
         .route("/session", post(login).get(session_info))
@@ -198,6 +218,7 @@ pub fn local_router_with_editor(
         .route("/ws", get(ws_local))
         .route("/healthz", get(|| async { "ok" }))
         .route("/asset/{id}", get(asset))
+        .route("/asset/font/{id}", get(crate::fonts::serve))
         .nest("/api", api)
         .nest_service(
             "/panel",

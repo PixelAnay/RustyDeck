@@ -17,7 +17,14 @@ use crate::hub::Hub;
 use crate::sources::default_layout;
 
 /// `devices.toml` is not here on purpose: it holds token hashes and belongs to the pairing store (`/api/devices`).
-const FIXED: [&str; 4] = ["settings", "actions", "rules", "integrations"];
+const FIXED: [&str; 6] = [
+    "settings",
+    "actions",
+    "rules",
+    "integrations",
+    "appearance",
+    "themes",
+];
 const PUBLIC_SETTINGS: [&str; 4] = ["units", "clock24h", "language", "theme"];
 
 #[derive(Debug, thiserror::Error)]
@@ -113,6 +120,7 @@ fn default_text(section: &Section) -> String {
             kind = \"media\"\n\
             risk = \"safe\"\n"
             .to_string(),
+        Section::Fixed("themes") => "schema = 1\nthemes = []\n".to_string(),
         Section::Fixed(_) => "schema = 1\n".to_string(),
         Section::Layout(_) => {
             let mut v = default_layout();
@@ -129,6 +137,102 @@ fn default_text(section: &Section) -> String {
     }
 }
 
+/// Ranges the panel clamps to; a file outside them is a mistake worth reporting on save.
+const APPEARANCE_RANGES: [(&str, f64, f64); 5] = [
+    ("scale", 50.0, 200.0),
+    ("radius", 0.0, 32.0),
+    ("gap", 0.0, 32.0),
+    ("padding", 0.0, 32.0),
+    ("border", 0.0, 4.0),
+];
+const MAX_OVERRIDES: usize = 500;
+const MAX_CSS: usize = 64 * 1024;
+const MAX_THEMES: usize = 50;
+
+fn check_overrides(what: &str, v: &Value) -> Result<(), String> {
+    let o = v
+        .as_object()
+        .ok_or_else(|| format!("`{what}` must be a table"))?;
+    if let Some(font) = o.get("font") {
+        if !font
+            .as_str()
+            .is_some_and(|f| !f.is_empty() && f.chars().count() <= 64)
+        {
+            return Err(format!(
+                "`{what}.font` must be a font id of 1 to 64 characters"
+            ));
+        }
+    }
+    for (key, lo, hi) in APPEARANCE_RANGES {
+        if let Some(n) = o.get(key) {
+            let ok = n.as_f64().is_some_and(|n| n >= lo && n <= hi);
+            if !ok {
+                return Err(format!("`{what}.{key}` must be a number from {lo} to {hi}"));
+            }
+        }
+    }
+    if o.get("surface").is_some_and(|s| !s.is_object()) {
+        return Err(format!("`{what}.surface` must be a table"));
+    }
+    Ok(())
+}
+
+/// The `appearance` section: a profile table and per page and per widget override tables.
+fn validate_appearance(data: &Value) -> Result<(), String> {
+    if let Some(p) = data.get("profile") {
+        check_overrides("profile", p)?;
+    }
+    for group in ["pages", "widgets"] {
+        let Some(g) = data.get(group) else { continue };
+        let g = g
+            .as_object()
+            .ok_or_else(|| format!("`{group}` must be a table"))?;
+        if g.len() > MAX_OVERRIDES {
+            return Err(format!("`{group}` has more than {MAX_OVERRIDES} entries"));
+        }
+        for (k, v) in g {
+            check_overrides(&format!("{group}.{k}"), v)?;
+        }
+    }
+    Ok(())
+}
+
+/// The `themes` section: a list of named themes with tokens and custom CSS.
+fn validate_themes(data: &Value) -> Result<(), String> {
+    let Some(list) = data.get("themes") else {
+        return Ok(());
+    };
+    let list = list.as_array().ok_or("`themes` must be a list of tables")?;
+    if list.len() > MAX_THEMES {
+        return Err(format!("at most {MAX_THEMES} themes"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for t in list {
+        let name = t
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|n| {
+                (1..=32).contains(&n.len())
+                    && n.as_bytes()[0].is_ascii_alphanumeric()
+                    && n.bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+            })
+            .ok_or("every theme needs a `name` of lower case letters, digits, dash or underscore (1 to 32)")?;
+        if !seen.insert(name.to_owned()) {
+            return Err(format!("duplicate theme `{name}`"));
+        }
+        if t.get("tokens").is_some_and(|x| !x.is_object()) {
+            return Err(format!("`{name}.tokens` must be a table"));
+        }
+        if let Some(css) = t.get("css") {
+            if css.as_str().is_none_or(|c| c.len() > MAX_CSS) {
+                return Err(format!("`{name}.css` must be text of at most 64 KB"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Called with the `rules` section whenever it loads or changes.
 pub type RulesHook = Box<dyn Fn(&Value) + Send + Sync>;
 
@@ -139,6 +243,8 @@ pub struct ConfigApi {
     actions: Arc<Actions>,
     /// Receives the `rules` section when it loads or is saved (`automation::Automation::set_rules`).
     rules_hook: std::sync::OnceLock<RulesHook>,
+    /// Receives the `integrations` section when it loads or is saved (`integrations::Integrations::apply`).
+    integrations_hook: std::sync::OnceLock<RulesHook>,
 }
 
 impl ConfigApi {
@@ -150,6 +256,7 @@ impl ConfigApi {
             hub,
             actions,
             rules_hook: std::sync::OnceLock::new(),
+            integrations_hook: std::sync::OnceLock::new(),
         });
         let mut all: Vec<Section> = FIXED.iter().copied().map(Section::Fixed).collect();
         all.push(Section::Layout("default".into()));
@@ -173,6 +280,20 @@ impl ConfigApi {
                     }
                 }
                 Err(e) => tracing::warn!(error = %e, "cannot read the rules file"),
+            }
+        }
+    }
+
+    /// Register the integrations consumer and feed it the current `integrations` section at once.
+    pub fn set_integrations_hook(&self, hook: RulesHook) {
+        if self.integrations_hook.set(hook).is_ok() {
+            match self.get(&Section::Fixed("integrations")) {
+                Ok(v) => {
+                    if let Some(h) = self.integrations_hook.get() {
+                        h(&v.data);
+                    }
+                }
+                Err(e) => tracing::warn!(error = %e, "cannot read the integrations file"),
             }
         }
     }
@@ -219,6 +340,14 @@ impl ConfigApi {
         if matches!(section, Section::Fixed("rules")) {
             rd_rules::parse_rules(data).map_err(|e| ApiError::Invalid(e.to_string()))?;
         }
+        match section {
+            Section::Fixed("appearance") => validate_appearance(data).map_err(ApiError::Invalid)?,
+            Section::Fixed("themes") => validate_themes(data).map_err(ApiError::Invalid)?,
+            _ => {}
+        }
+        if matches!(section, Section::Fixed("integrations")) {
+            crate::integrations::validate(data).map_err(ApiError::Invalid)?;
+        }
         if matches!(section, Section::Fixed("actions")) {
             actions::parse_registry(data).map_err(|e| ApiError::Invalid(e.to_string()))?;
         }
@@ -261,6 +390,11 @@ impl ConfigApi {
             }
             Section::Fixed("rules") => {
                 if let Some(hook) = self.rules_hook.get() {
+                    hook(data);
+                }
+            }
+            Section::Fixed("integrations") => {
+                if let Some(hook) = self.integrations_hook.get() {
                     hook(data);
                 }
             }
@@ -450,6 +584,8 @@ mod tests {
         for ok in [
             "settings",
             "actions",
+            "appearance",
+            "themes",
             "layouts/default",
             "layouts/my-tablet_2",
         ] {
@@ -529,6 +665,73 @@ mod tests {
         match api.put(&s, &cur.revision, &data) {
             Err(ApiError::Conflict(c)) => assert_eq!(c.revision, saved.revision),
             other => panic!("expected conflict, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn appearance_and_themes_round_trip_with_revisions() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, _hub) = api(dir.path());
+        let a = Section::parse("appearance").expect("s");
+        let cur = api.get(&a).expect("get");
+        assert_eq!(cur.data["schema"], 1);
+        let data = json!({"schema": 1, "profile": {"font": "mono", "scale": 120, "radius": 8},
+            "pages": {"home": {"gap": 4}}, "widgets": {"home/clock": {"border": 2}}});
+        let saved = api.put(&a, &cur.revision, &data).expect("put");
+        assert_eq!(saved.data["profile"]["scale"], 120);
+        assert_eq!(saved.data["widgets"]["home/clock"]["border"], 2);
+        assert!(matches!(
+            api.put(&a, &cur.revision, &data),
+            Err(ApiError::Conflict(_))
+        ));
+
+        let t = Section::parse("themes").expect("s");
+        let cur = api.get(&t).expect("get");
+        let data = json!({"schema": 1, "themes": [
+            {"name": "night-owl", "tokens": {"accent": "#ff8800"}, "css": ".a { color: red }"},
+            {"name": "plain", "tokens": {}, "css": ""}]});
+        let saved = api.put(&t, &cur.revision, &data).expect("put");
+        assert_eq!(saved.data["themes"][0]["name"], "night-owl");
+        assert_eq!(saved.data["themes"].as_array().expect("list").len(), 2);
+        // A file edited by hand is read back as saved.
+        assert!(dir.path().join("themes.toml").is_file());
+        assert!(dir.path().join("appearance.toml").is_file());
+    }
+
+    #[test]
+    fn appearance_and_themes_reject_bad_data() {
+        let dir = tempfile::tempdir().expect("dir");
+        let (api, _hub) = api(dir.path());
+        let a = Section::parse("appearance").expect("s");
+        let rev = api.get(&a).expect("get").revision;
+        for bad in [
+            json!({"profile": {"scale": 500}}),
+            json!({"profile": {"radius": -1}}),
+            json!({"profile": {"font": ""}}),
+            json!({"profile": "x"}),
+            json!({"pages": {"home": {"border": 9}}}),
+            json!({"widgets": []}),
+        ] {
+            assert!(
+                matches!(api.put(&a, &rev, &bad), Err(ApiError::Invalid(_))),
+                "{bad}"
+            );
+        }
+        let t = Section::parse("themes").expect("s");
+        let rev = api.get(&t).expect("get").revision;
+        let big = "x".repeat(70_000);
+        for bad in [
+            json!({"themes": [{"name": "Bad Name"}]}),
+            json!({"themes": [{"name": "../x"}]}),
+            json!({"themes": [{"name": "a"}, {"name": "a"}]}),
+            json!({"themes": [{"name": "a", "css": big}]}),
+            json!({"themes": [{"name": "a", "tokens": "x"}]}),
+            json!({"themes": {"name": "a"}}),
+        ] {
+            assert!(
+                matches!(api.put(&t, &rev, &bad), Err(ApiError::Invalid(_))),
+                "{bad}"
+            );
         }
     }
 

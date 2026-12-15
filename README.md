@@ -1,4 +1,4 @@
-﻿# RustyDeck
+# RustyDeck
 
 RustyDeck turns an old Android phone, or any browser, into a desk panel for your computer: live PC stats, media,
 touch controls, AI coding session status, notifications and automation. It is a ground-up rewrite of PhoneBox with a
@@ -34,10 +34,11 @@ Requires Rust (stable), Node 22 and pnpm.
 | Web checks | `pnpm check` (run `pnpm build` first) | `web/` |
 | Web tests | `pnpm test` | `web/` |
 
-The agent listens on `127.0.0.1:7878` by default. Options: `--port <n>`, `--lan` (listen on all interfaces),
-`--panel-dir <path>` (default `web/apps/panel/dist`).
+The agent listens on `127.0.0.1:47600` by default. Options: `--port <n>`, `--lan` (Wi-Fi listener on 47601, pairing
+required), `--update` (signed, manual self-update), `--panel-dir <path>` (default `web/apps/panel/dist`).
 
-The editor, Playwright tests and the Android build are not set up yet.
+More: [docs/SIGNING.md](docs/SIGNING.md) (code signing plan), `tools/installer` (per-user installer),
+`tools/release/update-local.ps1` (rebuild and reinstall on your own PC).
 
 ## Documents
 [BLUEPRINT.md](BLUEPRINT.md) plan, [DESIGN.md](DESIGN.md) visual direction, [docs/adr](docs/adr) decisions,

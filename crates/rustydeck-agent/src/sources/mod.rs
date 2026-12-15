@@ -4,6 +4,7 @@ pub mod demo;
 pub mod mixer;
 pub mod pc;
 pub mod platform;
+pub mod state;
 pub mod system;
 
 use std::sync::Arc;
@@ -128,6 +129,7 @@ pub fn capability_report(platform: &Platform) -> Vec<(&'static str, Result<(), S
         ),
     ];
     v.extend(pc::capability_report());
+    v.extend(state::capability_report());
     v
 }
 
@@ -182,6 +184,7 @@ pub fn start_with(
             hub.set_unavailable("audio.mic", "not_supported");
         }
         list.extend(pc::all());
+        list.extend(state::all());
         list
     };
     sources
@@ -197,7 +200,12 @@ mod caps_tests {
     #[test]
     fn no_adapters_give_a_reason_for_each_missing_capability() {
         let report = capability_report(&Platform::none());
-        let find = |n: &str| report.iter().find(|(name, _)| *name == n).map(|(_, r)| r.clone());
+        let find = |n: &str| {
+            report
+                .iter()
+                .find(|(name, _)| *name == n)
+                .map(|(_, r)| r.clone())
+        };
         let reason = find("audio.perApp").unwrap().unwrap_err();
         assert!(reason.contains("Windows"), "{reason}");
         assert!(find("input.keys").unwrap().is_err());
@@ -215,6 +223,9 @@ mod caps_tests {
         let (_, real) = hub.snapshot("caps").unwrap();
         assert_eq!(real["details"]["audio.perApp"]["available"], false);
         assert!(real["details"]["audio.perApp"]["reason"].is_string());
-        assert!(real["caps"].as_array().unwrap().contains(&json!("sys.procs")));
+        assert!(real["caps"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("sys.procs")));
     }
 }

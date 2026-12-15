@@ -44,8 +44,16 @@ fn rig() -> Rig {
         Arc::new(StubExecutor),
         cell.clone(),
     ))));
-    let handle =
-        plugins_api::start(&cell, dir.path(), hub.clone(), actions.clone(), &sup, PORT).unwrap();
+    let handle = plugins_api::start(
+        &cell,
+        dir.path(),
+        hub.clone(),
+        actions.clone(),
+        &sup,
+        PORT,
+        None,
+    )
+    .unwrap();
     let state = AppState::new(
         hub.clone(),
         sup,
@@ -232,6 +240,7 @@ fn caller() -> Caller {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn hook_waits_for_the_panel_and_high_risk_needs_a_hold() {
     let r = rig();
     enable_claude(&r).await;
@@ -376,7 +385,11 @@ async fn no_panel_answers_ask_and_disabled_plugin_is_refused() {
         Some(json!({"tool": "Bash"})),
     )
     .await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
+    assert_eq!(
+        s,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "a refusal is not a lost session (403)"
+    );
     enable_claude(&r).await;
     let (s, v) = call(
         &r.app,

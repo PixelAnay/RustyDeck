@@ -1,4 +1,4 @@
-//! The USB listener's router: `/ws` and, when an artwork store is given, `/asset/<id>` (BLUEPRINT 8.1, 10.2). Every
+﻿//! The USB listener's router: `/ws` and, when an artwork store is given, `/asset/<id>` (BLUEPRINT 8.1, 10.2). Every
 //! other path is a 404, and both routes need the device key.
 //!
 //! The phone reaches this router through `adb reverse`, so the `Host` it sends names the phone-side port, not ours;
@@ -28,6 +28,7 @@ struct UsbState {
     keys: Arc<DeviceKeys>,
     handler: SessionHandler,
     assets: Option<Arc<AssetStore>>,
+    fonts: Option<Arc<crate::fonts::Fonts>>,
 }
 
 /// Router for the USB listener: `/ws` only.
@@ -41,14 +42,28 @@ pub fn usb_router_with_assets(
     handler: SessionHandler,
     assets: Option<Arc<AssetStore>>,
 ) -> Router {
+    usb_router_full(keys, handler, assets, None)
+}
+
+/// Like [`usb_router_with_assets`], and with `fonts` also serves `GET /asset/font/<id>` (custom fonts for the panel).
+pub fn usb_router_full(
+    keys: Arc<DeviceKeys>,
+    handler: SessionHandler,
+    assets: Option<Arc<AssetStore>>,
+    fonts: Option<Arc<crate::fonts::Fonts>>,
+) -> Router {
     let state = UsbState {
         keys,
         handler,
         assets,
+        fonts,
     };
     let mut app = Router::new().route("/ws", get(ws));
     if state.assets.is_some() {
         app = app.route("/asset/{id}", get(asset));
+    }
+    if state.fonts.is_some() {
+        app = app.route("/asset/font/{id}", get(font));
     }
     app
         // `route_layer`: only the matched `/ws` route is guarded; unknown paths stay plain 404s.
@@ -73,6 +88,13 @@ async fn require_key(State(st): State<UsbState>, req: Request, next: Next) -> Re
 async fn asset(State(st): State<UsbState>, Path(id): Path<String>) -> Response {
     match st.assets {
         Some(a) => a.response(&id),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn font(State(st): State<UsbState>, Path(id): Path<String>) -> Response {
+    match st.fonts {
+        Some(f) => f.response(&id),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }

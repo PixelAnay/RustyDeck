@@ -9,6 +9,12 @@ use windows::Win32::System::Registry::{
     RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ,
     REG_QWORD, REG_VALUE_TYPE,
 };
+use windows::Win32::System::RemoteDesktop::{
+    WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW,
+    WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION,
+};
+use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowTextW,
     GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
@@ -246,9 +252,120 @@ pub fn open_windows(max: usize) -> Result<Vec<WindowInfo>, Error> {
     Ok(out)
 }
 
+/// Seconds since the last keyboard or mouse input of this session. `None` when Windows gives no answer.
+pub fn idle_seconds() -> Option<u64> {
+    let mut info = LASTINPUTINFO {
+        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    // SAFETY: `info` is a valid out structure with `cbSize` set.
+    if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
+        return None;
+    }
+    // SAFETY: no arguments.
+    let now = unsafe { GetTickCount() };
+    Some(idle_from_ticks(now, info.dwTime))
+}
+
+/// Idle seconds from two 32-bit tick counts in milliseconds. Both wrap together every 49 days.
+pub fn idle_from_ticks(now: u32, last_input: u32) -> u64 {
+    u64::from(now.wrapping_sub(last_input) / 1000)
+}
+
+/// Whether the workstation is locked. `None` when Windows does not say (no session info, an old Windows).
+pub fn session_locked() -> Option<bool> {
+    let mut buf = PWSTR::null();
+    let mut len = 0_u32;
+    // SAFETY: out pointers are valid; on success Windows allocates `buf`, which is freed below.
+    let ok = unsafe {
+        WTSQuerySessionInformationW(
+            Some(WTS_CURRENT_SERVER_HANDLE),
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut buf,
+            &mut len,
+        )
+    }
+    .is_ok();
+    if !ok || buf.is_null() {
+        return None;
+    }
+    let locked = if (len as usize) >= std::mem::size_of::<WTSINFOEXW>() {
+        // SAFETY: Windows returned a `WTSINFOEXW` of at least that size; read it unaligned.
+        let info = unsafe { std::ptr::read_unaligned(buf.0.cast::<WTSINFOEXW>()) };
+        if info.Level == 1 {
+            // SAFETY: level 1 selects the `WTSInfoExLevel1` member of the union.
+            let flags = unsafe { info.Data.WTSInfoExLevel1.SessionFlags };
+            lock_from_flags(flags)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    // SAFETY: `buf` came from `WTSQuerySessionInformationW`.
+    unsafe { WTSFreeMemory(buf.0.cast()) };
+    locked
+}
+
+/// `WTS_SESSIONSTATE_LOCK` is 0, `WTS_SESSIONSTATE_UNLOCK` is 1; anything else is unknown.
+pub fn lock_from_flags(flags: i32) -> Option<bool> {
+    match flags {
+        0 => Some(true),
+        1 => Some(false),
+        _ => None,
+    }
+}
+
+/// The window the user is working in: process id and title, `None` when no window has focus.
+pub fn foreground() -> Option<(u32, String)> {
+    // SAFETY: plain queries; a stale handle makes them fail and return nothing.
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() {
+            return None;
+        }
+        let mut pid = 0_u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid == 0 {
+            return None;
+        }
+        let mut buf = [0_u16; 256];
+        let n = GetWindowTextW(h, &mut buf);
+        let title = if n > 0 {
+            String::from_utf16_lossy(&buf[..n as usize])
+        } else {
+            String::new()
+        };
+        Some((pid, title))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_ticks_wrap_and_floor_to_seconds() {
+        assert_eq!(idle_from_ticks(10_999, 10_000), 0);
+        assert_eq!(idle_from_ticks(15_000, 10_000), 5);
+        // The tick counter wrapped between the last input and now.
+        assert_eq!(idle_from_ticks(2_000, u32::MAX - 999), 3);
+    }
+
+    #[test]
+    fn lock_flags_map_to_a_bool_or_unknown() {
+        assert_eq!(lock_from_flags(0), Some(true));
+        assert_eq!(lock_from_flags(1), Some(false));
+        assert_eq!(lock_from_flags(-1), None);
+    }
+
+    #[test]
+    fn live_readings_do_not_panic() {
+        let _ = idle_seconds();
+        let _ = session_locked();
+        let _ = foreground();
+    }
 
     #[test]
     fn desktop_without_battery() {

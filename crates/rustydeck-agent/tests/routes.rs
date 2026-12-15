@@ -15,7 +15,7 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use axum::Router;
 use rustydeck_agent::platform::AssetStore;
-use rustydeck_agent::usb::{usb_router_with_assets, DeviceKeys};
+use rustydeck_agent::usb::{usb_router_full, DeviceKeys};
 use tower::ServiceExt;
 
 mod pairing_support;
@@ -41,6 +41,7 @@ const TABLE: &[(&str, &str, Expect, Expect, Expect)] = &[
     ("GET",    "/editor/",                        None,      None,      None),
     // Artwork: local and USB (the store is empty here, so an unknown id is a 404 on local; USB checks the key first).
     ("GET",    "/asset/art-00ff",                 Some(404), Some(401), None),
+    ("GET",    "/asset/font/f-00ff",              Some(404), Some(401), None),
     // Pairing claim: the Wi-Fi listener only.
     ("POST",   "/pair/claim",                     None,      None,      Some(400)),
     ("GET",    "/pair/claim",                     None,      None,      None),
@@ -107,6 +108,7 @@ const SOURCE_ROUTES: &[(&str, &[(&str, usize)])] = &[
             ("/ws", 2),
             ("/healthz", 2),
             ("/asset/{id}", 1),
+            ("/asset/font/{id}", 1),
             ("/api", 1),
             ("/panel", 2),
             ("/editor", 1),
@@ -151,7 +153,10 @@ const SOURCE_ROUTES: &[(&str, &[(&str, usize)])] = &[
             ("/wifi", 1),
         ],
     ),
-    ("src/usb/router.rs", &[("/ws", 1), ("/asset/{id}", 1)]),
+    (
+        "src/usb/router.rs",
+        &[("/ws", 1), ("/asset/{id}", 1), ("/asset/font/{id}", 1)],
+    ),
 ];
 
 fn declared(source: &str) -> BTreeMap<String, usize> {
@@ -195,7 +200,10 @@ fn usb() -> Router {
     let keys = Arc::new(DeviceKeys::new());
     assert!(keys.trust("serial", usb_support::KEY));
     let assets = Arc::new(AssetStore::default());
-    usb_router_with_assets(keys, echo_handler(), Some(assets))
+    let fonts = Arc::new(
+        rustydeck_agent::fonts::Fonts::open(&tempfile::tempdir().unwrap().keep()).unwrap(),
+    );
+    usb_router_full(keys, echo_handler(), Some(assets), Some(fonts))
 }
 
 async fn status(app: &Router, method: &str, path: &str, host: &str, body: bool) -> u16 {
@@ -241,7 +249,7 @@ async fn each_listener_exposes_exactly_its_routes() {
         let got = normalize(status(&r.local, method, path, LOCAL_HOST, true).await);
         // /asset/<id> on local answers 404 for an unknown id: indistinguishable from absent here, so compare it
         // through `tests/assets_http.rs` and treat 404 as "present" for this one row.
-        let got = if *path == "/asset/art-00ff" && local.is_some() {
+        let got = if path.starts_with("/asset/") && local.is_some() {
             Some(404)
         } else {
             got

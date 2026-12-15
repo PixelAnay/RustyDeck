@@ -738,6 +738,11 @@ impl CalendarClient {
         Ok(parse_ics(&String::from_utf8_lossy(&body)))
     }
 
+    /// [`Self::poll`] for the present moment.
+    pub async fn poll_now(&self) -> CalendarTopic {
+        self.poll(Utc::now()).await
+    }
+
     /// Refresh stale sources (keeping the last good events on failure) and build the agenda.
     pub async fn poll(&self, now: DateTime<Utc>) -> CalendarTopic {
         let mut errors = Vec::new();

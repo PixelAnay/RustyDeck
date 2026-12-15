@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "rustydeck-agent"
 version.workspace = true
 edition.workspace = true
@@ -11,6 +11,7 @@ workspace = true
 rd-config = { path = "../rd-config" }
 rd-protocol = { path = "../rd-protocol" }
 rd-adb = { path = "../rd-adb" }
+rd-integrations = { path = "../rd-integrations" }
 rd-plugins = { path = "../rd-plugins" }
 rd-rules = { path = "../rd-rules" }
 rd-update = { path = "../rd-update" }

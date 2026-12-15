@@ -71,6 +71,16 @@ fn compare(have: &Value, op: Op, want: &Value) -> bool {
     }
 }
 
+/// Program names match without case and without a trailing .exe, so Chrome.exe and chrome are the same.
+fn same_program(a: &str, b: &str) -> bool {
+    let bare = |s: &str| {
+        let s = s.trim().to_ascii_lowercase();
+        s.strip_suffix(".exe")
+            .map_or_else(|| s.clone(), str::to_owned)
+    };
+    bare(a) == bare(b)
+}
+
 /// Evaluate a condition. Unknown values make a leaf false, never true.
 #[must_use]
 pub fn eval(c: &Cond, f: &dyn Facts) -> bool {
@@ -89,14 +99,13 @@ pub fn eval(c: &Cond, f: &dyn Facts) -> bool {
                 || flag(f, "media.now", "playing")
         }
         Cond::AppInFront(a) => field(f, "app.front", "app")
-            .and_then(|v| v.as_str().map(str::to_ascii_lowercase))
-            .is_some_and(|v| v == a.to_ascii_lowercase()),
+            .is_some_and(|v| v.as_str().is_some_and(|v| same_program(v, a))),
         Cond::ProcessRunning(p) => field(f, "proc.list", "names")
             .and_then(|v| v.as_array().cloned())
             .is_some_and(|l| {
                 l.iter()
                     .filter_map(Value::as_str)
-                    .any(|n| n.eq_ignore_ascii_case(p))
+                    .any(|n| same_program(n, p))
             }),
         Cond::MicInUse => flag(f, "sys.privacy", "micInUse"),
         Cond::CameraInUse => flag(f, "sys.privacy", "cameraInUse"),
@@ -123,5 +132,17 @@ pub fn eval(c: &Cond, f: &dyn Facts) -> bool {
             Some(v) => v.get("active").and_then(Value::as_bool).unwrap_or(false),
             None => false,
         },
+    }
+}
+
+#[cfg(test)]
+mod program_tests {
+    use super::same_program;
+
+    #[test]
+    fn programs_match_without_case_or_exe() {
+        assert!(same_program("chrome", "Chrome.EXE"));
+        assert!(same_program(" zoom.exe ", "zoom"));
+        assert!(!same_program("chrome", "chromium"));
     }
 }

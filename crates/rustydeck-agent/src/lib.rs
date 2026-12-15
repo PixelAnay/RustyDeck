@@ -1,11 +1,13 @@
-//! `RustyDeck` agent library: hub, supervisor, sources and the listeners.
+﻿//! `RustyDeck` agent library: hub, supervisor, sources and the listeners.
 
 pub mod actions;
 pub mod auth;
 pub mod automation;
 pub mod config_api;
 pub mod demand;
+pub mod fonts;
 pub mod hub;
+pub mod integrations;
 pub mod logging;
 pub mod mdns;
 pub mod onboarding;

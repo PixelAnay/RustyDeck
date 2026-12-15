@@ -1,4 +1,4 @@
-# Security
+﻿# Security
 
 ## Reporting a vulnerability
 Email pixel.anay@gmail.com with the details and steps to reproduce. Do not open a public issue for security problems.
@@ -38,6 +38,11 @@ router source files, so a route added without a row (and an entry here) fails th
 | `POST /api/push/{key}`, `DELETE /api/push/{key}`, `POST /api/notify`, `POST /api/goto/{page}`, `POST /api/refresh` | yes | no | no | webhook calls. Open to local programs by default (BLUEPRINT 10.3; Host and Origin pinned, so a web page cannot send them); with `requireKey` they need the webhook key or the local session. Body at most 16 KB |
 | `/hook/push/{key}`, `/hook/notify`, `/hook/goto/{page}`, `/hook/refresh` (same calls) | no | no | only while "remote webhooks" is on (default off, 404 otherwise) | webhook key in `Authorization: Bearer wh_...`: 32 random bytes, stored as a SHA-256 hash, compared in constant time, shown once, separate from device tokens and the local token. 30 requests per second, 10 bad keys lock the routes for 60 s. Host pinned, body at most 16 KB |
 | `GET`/`PUT /api/webhooks`, `POST /api/webhooks/key`, `/api/inbox*`, `POST /api/rules/pause`, `POST /api/rules/{id}/test` | yes | no | no | local session or bearer. `webhooks/key` returns the new key once. `rules/{id}/test` with `run` runs the rule's actions |
+| `/api/plugins*` (list, install from folder or zip, enable, disable, settings, secrets, run action), `GET /api/approvals` | yes | no | no | local session or bearer. Install reads a folder path the editor sends, so it stays local. Zip body at most 26 MB (500 files, 20 MB unpacked, no `..`, no symlinks). Secret routes are write-only. Refusals answer 422 with a sentence (403 stays for Host, Origin and session failures) |
+| `POST /api/hooks/{plugin}/permission` | yes | no | no | local session or bearer (the hook program reads `local-token`). Waits for an answer on the panel, times out as deny. Body at most 64 KB |
+| `GET /api/integrations`, `PUT`/`DELETE /api/integrations/secrets/{name}`, `POST /api/integrations/feeds/import-opml` | yes | no | no | local session or bearer. Secrets are write-only (the overview says only whether one is set); names are a fixed list plus `calendar.url.<source id>`. OPML body at most 1 MB |
+| `GET /api/fonts`, `POST /api/fonts/{family}`, `POST /api/fonts/{id}/delete` | yes | no | no | local session or bearer. Upload at most 4 MB, 30 fonts, type decided by the file's first bytes (`ttf`, `otf`, `woff2`), id is a slug of the family so it never reaches a path |
+| `GET /asset/font/{id}` | yes | yes | no | like `/asset/{id}`: local Host and Origin pinned, USB device key. Served with its own font type and `nosniff`. Not on Wi-Fi yet |
 
 Pairing and the Wi-Fi listener:
 - The Wi-Fi listener is off by default. The editor turns it on at runtime (`POST /api/wifi`, or starting a pairing);

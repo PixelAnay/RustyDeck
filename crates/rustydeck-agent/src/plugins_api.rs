@@ -32,35 +32,51 @@ const MAX_JSON_BODY: usize = 64 * 1024;
 pub type Cell = Arc<OnceLock<Arc<PluginManager>>>;
 
 /// The hub as plugins see it.
-pub struct HubBus(pub Arc<Hub>);
+pub struct HubBus {
+    pub hub: Arc<Hub>,
+    /// Where a plugin's `notify` goes (toast and inbox). Without it the notice is only logged.
+    pub notifier: Option<Arc<crate::automation::Automation>>,
+}
+
+impl HubBus {
+    pub fn new(hub: Arc<Hub>, notifier: Option<Arc<crate::automation::Automation>>) -> Self {
+        Self { hub, notifier }
+    }
+}
 
 impl Bus for HubBus {
     fn publish(&self, topic: &str, value: Value) {
-        self.0.publish(topic, value);
+        self.hub.publish(topic, value);
     }
 
     fn unavailable(&self, topic: &str, reason: &str) {
-        self.0.set_unavailable(topic, reason);
+        self.hub.set_unavailable(topic, reason);
     }
 
     fn rate(&self, topic: &str) -> Option<Duration> {
-        self.0.rate(topic)
+        self.hub.rate(topic)
     }
 
     fn watching(&self, topic: &str) -> bool {
-        self.0.is_demanded(topic)
+        self.hub.is_demanded(topic)
     }
 
     fn changes(&self) -> watch::Receiver<u64> {
-        self.0.changes()
+        self.hub.changes()
     }
 
     fn has_sessions(&self) -> bool {
-        self.0.has_sessions()
+        self.hub.has_sessions()
     }
 
     fn notify(&self, n: Notice) {
         tracing::info!(plugin = %n.plugin, level = %n.level, "plugin notice: {}", n.title);
+        if let Some(auto) = &self.notifier {
+            let body = json!({"title": n.title, "text": n.text, "level": n.level});
+            if let Err(e) = auto.notify(&body, crate::automation::now_ms()) {
+                tracing::warn!(plugin = %n.plugin, error = %e, "a plugin notification was refused");
+            }
+        }
     }
 }
 
@@ -203,6 +219,7 @@ pub fn start(
     actions: Arc<Actions>,
     supervisor: &Supervisor,
     port: u16,
+    notifier: Option<Arc<crate::automation::Automation>>,
 ) -> Option<PluginsHandle> {
     let store = match PluginStore::open(&dir.join("plugins")) {
         Ok(s) => Arc::new(s),
@@ -227,7 +244,7 @@ pub fn start(
     };
     let mgr = PluginManager::new(
         store,
-        Arc::new(HubBus(hub)),
+        Arc::new(HubBus::new(hub, notifier)),
         secrets,
         Arc::new(UreqClient),
         host,
@@ -255,10 +272,9 @@ pub fn start(
 
 fn err_response(e: &PluginError) -> Response {
     let status = match e {
-        PluginError::Invalid(_) => StatusCode::UNPROCESSABLE_ENTITY,
+        PluginError::Invalid(_) | PluginError::Denied(_) => StatusCode::UNPROCESSABLE_ENTITY,
         PluginError::NotFound(_) => StatusCode::NOT_FOUND,
         PluginError::Conflict(_) => StatusCode::CONFLICT,
-        PluginError::Denied(_) => StatusCode::FORBIDDEN,
         PluginError::Failed(_) | PluginError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     (status, Json(json!({"error": e.to_string()}))).into_response()
@@ -563,7 +579,7 @@ async fn run_action(
     });
     if risky {
         return json_error(
-            StatusCode::FORBIDDEN,
+            StatusCode::UNPROCESSABLE_ENTITY,
             "dangerous actions need a hold on the phone",
         );
     }
@@ -620,7 +636,10 @@ async fn hook_permission(
         Err(r) => return r,
     };
     if !mgr.running_ids().contains(&plugin) {
-        return json_error(StatusCode::FORBIDDEN, "this plugin is not enabled");
+        return json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "this plugin is not enabled",
+        );
     }
     let show = mgr
         .store
@@ -680,9 +699,35 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_notice_lands_in_the_inbox() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Arc::new(Hub::new());
+        let actions = Arc::new(Actions::new(Arc::new(crate::actions::StubExecutor)));
+        let auto = crate::automation::Automation::open(dir.path(), hub.clone(), actions);
+        let bus = HubBus::new(hub.clone(), Some(auto));
+        bus.notify(Notice {
+            plugin: "p".into(),
+            title: "Build done".into(),
+            text: "all green".into(),
+            level: "ok".into(),
+        });
+        let (_, inbox) = hub.snapshot("inbox").expect("inbox topic");
+        assert_eq!(inbox["count"], 1);
+        assert_eq!(inbox["items"][0]["title"], "Build done");
+        assert_eq!(inbox["items"][0]["level"], "ok");
+        // Without an automation the notice is only logged.
+        HubBus::new(hub, None).notify(Notice {
+            plugin: "p".into(),
+            title: "x".into(),
+            text: String::new(),
+            level: "info".into(),
+        });
+    }
+
+    #[test]
     fn hub_bus_publishes_to_the_hub() {
         let hub = Arc::new(Hub::new());
-        let bus = HubBus(hub.clone());
+        let bus = HubBus::new(hub.clone(), None);
         bus.publish("plugin.x.y", json!({"a": 1}));
         assert_eq!(hub.snapshot("plugin.x.y").unwrap().1, json!({"a": 1}));
         assert!(!bus.watching("plugin.x.y") && bus.rate("plugin.x.y").is_none());

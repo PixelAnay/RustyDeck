@@ -1960,6 +1960,7 @@ dependencies = [
  "rcgen",
  "rd-adb",
  "rd-config",
+ "rd-integrations",
  "rd-platform-windows",
  "rd-plugins",
  "rd-protocol",

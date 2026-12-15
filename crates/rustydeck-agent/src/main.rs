@@ -36,6 +36,7 @@ fn default_dir() -> PathBuf {
 /// Loopback listener (panel, editor API). BLUEPRINT D-014.
 const DEFAULT_PORT: u16 = 47600;
 
+#[allow(clippy::struct_excessive_bools)] // independent command-line switches
 struct Options {
     demo: bool,
     lan: bool,
@@ -208,12 +209,21 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
         Err(e) => tracing::warn!(error = %e, "cannot write the local token file"),
     }
     let plugin_cell = rustydeck_agent::plugins_api::Cell::default();
+    let integ_cell = rustydeck_agent::integrations::Cell::default();
     let actions = Arc::new(Actions::new(Arc::new(
         rustydeck_agent::plugins_api::PluginExecutor::new(
-            Arc::new(PlatformExecutor::new(platform).with_hub(hub.clone())),
+            Arc::new(rustydeck_agent::integrations::IntegrationExecutor::new(
+                Arc::new(PlatformExecutor::new(platform).with_hub(hub.clone())),
+                integ_cell.clone(),
+                hub.clone(),
+            )),
             plugin_cell.clone(),
         ),
     )));
+    let automation =
+        rustydeck_agent::automation::Automation::open(&opts.dir, hub.clone(), actions.clone());
+    let _rules_task =
+        rustydeck_agent::automation::runtime::spawn(automation.clone(), hub.clone(), &supervisor);
     let plugins = rustydeck_agent::plugins_api::start(
         &plugin_cell,
         &opts.dir,
@@ -221,13 +231,26 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
         actions.clone(),
         &supervisor,
         opts.port,
+        Some(automation.clone()),
     );
-    let automation =
-        rustydeck_agent::automation::Automation::open(&opts.dir, hub.clone(), actions.clone());
-    let _rules_task =
-        rustydeck_agent::automation::runtime::spawn(automation.clone(), hub.clone(), &supervisor);
+    let integrations = rustydeck_agent::integrations::start(
+        &integ_cell,
+        &hub,
+        &supervisor,
+        actions.clone(),
+        rustydeck_agent::integrations::default_secrets(),
+        demand::DEFAULT_GRACE,
+    );
+    let fonts = match rustydeck_agent::fonts::Fonts::open(&opts.dir.join("fonts")) {
+        Ok(f) => Some(Arc::new(f)),
+        Err(e) => {
+            tracing::warn!(error = %e, "custom fonts are unavailable");
+            None
+        }
+    };
     let mut state = AppState::new(hub.clone(), supervisor.clone(), auth.clone(), ring)
         .with_automation(automation.clone())
+        .with_integrations(integrations.integrations.clone())
         .with_demo(opts.demo)
         .with_assets(assets.clone())
         .with_actions(actions.clone())
@@ -239,10 +262,15 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
     if let Some(p) = &plugins {
         state = state.with_plugins(p.manager.clone());
     }
+    if let Some(f) = &fonts {
+        state = state.with_fonts(f.clone());
+    }
     match ConfigApi::open(&opts.dir, hub, actions) {
         Ok(cfg) => {
             let sink = automation.clone();
             cfg.set_rules_hook(Box::new(move |v| sink.set_rules(v)));
+            let integ = integrations.integrations.clone();
+            cfg.set_integrations_hook(Box::new(move |v| integ.apply(v)));
             state = state.with_config(cfg);
         }
         Err(e) => tracing::error!(error = %e, "config is unavailable; the editor cannot save"),
@@ -315,6 +343,7 @@ async fn serve(opts: Options, ring: logging::LogRing) -> anyhow::Result<()> {
 
     let mut usb_cfg = rustydeck_agent::usb::UsbConfig::new(opts.dir.clone());
     usb_cfg.assets = Some(assets);
+    usb_cfg.fonts = fonts;
     let _usb = match rustydeck_agent::usb::spawn(
         &supervisor,
         usb_state.hub.clone(),

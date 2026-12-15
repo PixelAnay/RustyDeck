@@ -1,4 +1,4 @@
-//! Action registry (BLUEPRINT 7.5, 10): the phone sends an action id and small typed args, never a command, a path
+﻿//! Action registry (BLUEPRINT 7.5, 10): the phone sends an action id and small typed args, never a command, a path
 //! or a URL. What an id does is defined on the PC, in the `actions` config section.
 //!
 //! Checks run in this order: known id, trusted caller, enabled, rate limits, hold nonce (dangerous only), then the
@@ -256,6 +256,8 @@ pub struct Actions {
     registry: RwLock<HashMap<String, ActionSpec>>,
     /// Actions registered by code (plugins, approvals). The config registry wins on equal ids.
     extra: RwLock<HashMap<String, ActionSpec>>,
+    /// The groups extra is built from, so one group can be replaced without touching the others.
+    extra_groups: Mutex<HashMap<String, Vec<ActionSpec>>>,
     executor: Arc<dyn Executor>,
     state: Mutex<State>,
 }
@@ -265,6 +267,7 @@ impl Actions {
         Self {
             registry: RwLock::new(HashMap::new()),
             extra: RwLock::new(HashMap::new()),
+            extra_groups: Mutex::new(HashMap::new()),
             executor,
             state: Mutex::new(State::default()),
         }
@@ -283,12 +286,34 @@ impl Actions {
             .unwrap_or_else(PoisonError::into_inner) = map;
     }
 
-    /// Replace the code-registered actions (plugins and approvals); the config file is not touched.
+    /// Replace the code-registered actions of the group code (plugins and approvals); the config file is not
+    /// touched and other groups stay.
     pub fn set_extra(&self, specs: Vec<ActionSpec>) {
-        let map = specs.into_iter().map(|s| (s.id.clone(), s)).collect();
-        *self.extra.write().unwrap_or_else(PoisonError::into_inner) = map;
+        self.set_extra_group("code", specs);
     }
 
+    /// Replace one named group of code-registered actions (for example integrations). Groups do not affect each
+    /// other; on equal ids the group named last in alphabetical order wins, and the config registry wins over all.
+    pub fn set_extra_group(&self, group: &str, specs: Vec<ActionSpec>) {
+        let mut groups = self
+            .extra_groups
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if specs.is_empty() {
+            groups.remove(group);
+        } else {
+            groups.insert(group.to_owned(), specs);
+        }
+        let mut names: Vec<&String> = groups.keys().collect();
+        names.sort();
+        let mut map = HashMap::new();
+        for n in names {
+            for s in &groups[n] {
+                map.insert(s.id.clone(), s.clone());
+            }
+        }
+        *self.extra.write().unwrap_or_else(PoisonError::into_inner) = map;
+    }
     pub fn len(&self) -> usize {
         self.registry
             .read()

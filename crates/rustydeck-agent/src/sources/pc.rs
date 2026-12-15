@@ -34,7 +34,7 @@ pub enum Reading {
     Failed(String),
 }
 
-type SamplerFn = Box<dyn FnMut() -> BoxFuture<'static, Reading> + Send>;
+pub type SamplerFn = Box<dyn FnMut() -> BoxFuture<'static, Reading> + Send>;
 
 /// One topic, sampled by a factory-made closure. The factory runs on each start so state such as CPU baselines
 /// starts fresh when demand returns.
@@ -42,6 +42,22 @@ pub struct PollSource {
     id: &'static str,
     specs: [TopicSpec; 1],
     factory: fn() -> SamplerFn,
+}
+
+impl PollSource {
+    /// A source for one topic. `tenths` is the fastest rate in tenths of a second.
+    pub const fn new(
+        id: &'static str,
+        topic: &'static str,
+        tenths: u64,
+        factory: fn() -> SamplerFn,
+    ) -> Self {
+        Self {
+            id,
+            specs: spec(topic, tenths),
+            factory,
+        }
+    }
 }
 
 impl Source for PollSource {
@@ -87,7 +103,9 @@ const fn spec(name: &'static str, secs_tenths: u64) -> [TopicSpec; 1] {
 }
 
 /// Run a blocking OS read off the async threads.
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+pub(crate) async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
     tokio::task::spawn_blocking(f).await.ok()
 }
 
@@ -391,7 +409,7 @@ mod win {
     }
 }
 
-fn blocking_sampler(read: fn() -> Reading) -> SamplerFn {
+pub(crate) fn blocking_sampler(read: fn() -> Reading) -> SamplerFn {
     Box::new(move || {
         Box::pin(async move {
             blocking(read)
