@@ -1,10 +1,15 @@
-/* Shared look of widget contents. Widget-specific styles live inside each widget component. */
+﻿/* Shared look of widget contents. Widget-specific styles live inside each widget component. */
 .w-label { flex-shrink: 0; color: var(--text-muted); font-size: var(--fs-label); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Hero value: 2.6 to 4.5 rem, scaling with the widget (--cell and --span are set on the widget slot). */
-.w-hero { font-size: calc(clamp(2.6rem, calc(var(--cell, 64px) * var(--span, 2) * 0.32), 4.5rem) * var(--scale, 1)); font-weight: 500; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.w-value { font-size: var(--fs-value); font-weight: 500; font-variant-numeric: tabular-nums; }
+.w-hero { font-size: calc(clamp(2.6rem, calc(var(--cell, 64px) * var(--span, 2) * 0.32), 4.5rem) * var(--scale, 1) * var(--value-scale, 1)); font-weight: 500; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.w-value { font-size: calc(var(--fs-value) * var(--value-scale, 1)); font-weight: 500; font-variant-numeric: tabular-nums; }
 .w-main { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: baseline; align-content: center; flex-wrap: wrap; gap: 0 var(--space-1); overflow: hidden; }
 /* Value and unit share a baseline. */
 .w-nodata { color: var(--text-muted); font-size: var(--fs-body); }/* Widget surfaces from the owner's appearance settings. card is the default (filled, with the border width in use). */
-.slot[data-surface='flat'] .frame { background: transparent; }
+.slot[data-surface='flat'] .frame { --card-bg: transparent; }
 .slot[data-surface='borderless'] .frame { border-color: transparent; }
+/* Per widget look (docs/topics-appearance.md). The variables come from the appearance cascade on the page and the slot. */
+.frame > .body { text-align: var(--align, start); }
+.frame > .body > .w-label { display: var(--title-display, block); }
+.frame .w-main { justify-content: var(--justify, flex-start); }
+

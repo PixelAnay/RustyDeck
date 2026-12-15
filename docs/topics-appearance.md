@@ -22,6 +22,41 @@ listener (local, USB, Wi-Fi paired device, Wi-Fi browser) serves them like any o
   uploaded or deleted. A save that changes nothing in the payload does not bump the revision.
 - Source: `config_api.rs` (`appearance_payload`, `ConfigApi::publish_appearance`), fonts hook in `fonts.rs`.
 
+### Override keys
+
+Each override table (`profile`, `pages.<pageId>`, `widgets."<pageId>/<widgetId>"`) takes these keys. A missing key
+inherits (profile, then page, then widget wins). The agent refuses a save with a bad value (422 with a sentence such as
+`` `widgets.home/cpu.opacity` must be a whole number from 20 to 100 ``). The panel clamps numbers and drops anything else
+invalid.
+
+| Key | Values | CSS variable (panel) | Effect |
+|---|---|---|---|
+| `font` | font id, 1 to 64 chars | `--font`, `font-family` | typeface |
+| `scale` | 50 to 200 | `--scale`, `--fs-*` | text size, percent |
+| `radius` | 0 to 32 | `--radius-widget` | corner radius, px |
+| `gap` | 0 to 32 | `--grid-gap` (profile, page), `--inner-gap` (widget) | spacing, px |
+| `padding` | 0 to 32 | `--card-padding`, `--pad` | widget padding, px |
+| `border` | 0 to 4 | `--card-border` | border width, px |
+| `surface` | `card`, `flat`, `borderless` | `data-surface` on the slot | fill and border |
+| `accent` | `#rrggbb` only | `--accent`, `--accent-contrast`, `--focus` | needle, bars, fills. `--accent-contrast` is the readable text color on the accent, taken from the theme's own colors or plain black or white; `--focus` falls back to the text color when the accent is under 3:1 on the surface. A profile accent beats the owner's `settings.accent` |
+| `background` | `#rrggbb` or `transparent` | `--card-bg` | widget surface color (the frame's fill layer) |
+| `text` | `#rrggbb` only | `--text`, `--text-muted` | primary text. Muted text is the same color at alpha 0.72 (`rgba()`, no `color-mix`, so it works on Chromium 80). Set on the widget slot only, resolved profile < page < widget |
+| `opacity` | whole number 20 to 100 | `--widget-opacity` (0.2 to 1) | opacity of the widget background layer only; text and content stay opaque |
+| `align` | `start`, `center`, `end` | `--align`, `--justify` | `text-align` of the content and `justify-content` of the main value row |
+| `titles` | `true`, `false` | `--title-display` (`block` or `none`) | shows or hides the widget's small title row (`.w-label` directly in the widget body) |
+| `valueScale` | whole number 50 to 200 | `--value-scale` (0.5 to 2) | multiplies `--fs-value` and the hero value size (`.w-value`, `.w-hero`) |
+
+All colors are lowercase or uppercase `#rrggbb`. Three-digit hex, named colors and `rgb()` are refused.
+
+### Contrast warning
+
+`contrastRatio(a, b)`, `contrastReport(text, background)` (`{ratio, warn}`, warn when under 4.5:1), `mixHex` and
+`isHexColor` are exported from `@rustydeck/sdk` (`web/packages/sdk/src/contrast.ts`). The editor can import them from
+there. The panel never rejects a low-contrast pair: it keeps the choice, and `appearance.contrast(pageId, widgetId)`
+(`web/apps/panel/src/shell/appearance.ts`) returns the report for the resolved text and background (theme colors fill
+what is not set, `opacity` blends the background over the page), or `null` when neither is customized. A widget with a
+low pair also gets `data-contrast="low"` on its slot.
+
 ## `settings.public`
 
 ```json

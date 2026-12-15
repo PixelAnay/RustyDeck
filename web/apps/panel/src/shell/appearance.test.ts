@@ -1,6 +1,6 @@
-// The appearance consumer: a topic payload goes in, CSS variables, a style element and attributes come out.
+﻿// The appearance consumer: a topic payload goes in, CSS variables, a style element and attributes come out.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { writable, type TopicState, type Writable } from '@rustydeck/sdk';
+import { contrastRatio, contrastReport, mixHex, writable, type TopicState, type Writable } from '@rustydeck/sdk';
 import type { Session } from '../store/session';
 import { cleanAppearance, createAppearance, fontFaceCss, parseAppearance, parsePublic, resolveAppearance, sanitizeCss, scopeStyle, styleText } from './appearance';
 import { lazyAppearance } from './appearance-lazy';
@@ -231,3 +231,85 @@ describe('lazy stand-in', () => {
     lazy.stop();
   });
 });
+describe('per widget look', () => {
+  const look = {
+    accent: '#0a7d5a', background: '#112233', text: '#f0f0f0', opacity: 60, align: 'center', titles: false, valueScale: 150
+  } as const;
+
+  it('cleans the new keys and drops invalid values', () => {
+    expect(cleanAppearance({ ...look, accent: '#ABCDEF' })).toEqual({ ...look, accent: '#abcdef' });
+    expect(cleanAppearance({ background: 'transparent' })).toEqual({ background: 'transparent' });
+    expect(cleanAppearance({ accent: 'red', text: '#fff', background: 'none', align: 'left', titles: 'no' })).toEqual({});
+    expect(cleanAppearance({ opacity: 5, valueScale: 900 })).toEqual({ opacity: 20, valueScale: 200 });
+  });
+
+  it('turns a widget scope into CSS variables', () => {
+    const v = scopeStyle(cleanAppearance(look), [], 'widget');
+    expect(v['--accent']).toBe('#0a7d5a');
+    expect(v['--accent-contrast']).toBeDefined();
+    expect(v['--card-bg']).toBe('#112233');
+    expect(v['--widget-opacity']).toBe('0.6');
+    expect(v['--align']).toBe('center');
+    expect(v['--justify']).toBe('center');
+    expect(v['--title-display']).toBe('none');
+    expect(v['--value-scale']).toBe('1.5');
+    expect(scopeStyle({ align: 'end', titles: true, background: 'transparent' }, [], 'widget')).toMatchObject({
+      '--justify': 'flex-end',
+      '--title-display': 'block',
+      '--card-bg': 'transparent'
+    });
+    expect(scopeStyle({}, [], 'widget')).toEqual({});
+  });
+
+  it('cascades profile, page and widget, with text resolved on the widget', () => {
+    const s = setup();
+    s.set('appearance', {
+      appearance: {
+        profile: { titles: false, text: '#cccccc', align: 'end' },
+        pages: { home: { align: 'center', text: '#ffffff' } },
+        widgets: { 'home/cpu': { titles: true, text: '#000000', valueScale: 80 } }
+      }
+    });
+    expect(s.root.style.getPropertyValue('--title-display')).toBe('none');
+    expect(s.root.style.getPropertyValue('--align')).toBe('end');
+    expect(s.root.style.getPropertyValue('--text')).toBe('');
+    expect(s.ctl.style('home')).toContain('--align:center');
+    const w = s.ctl.style('home', 'cpu');
+    expect(w).toContain('--title-display:block');
+    expect(w).toContain('--value-scale:0.8');
+    expect(w).toContain('--text:#000000');
+    expect(w).toContain('--text-muted:rgba(0, 0, 0, 0.72)');
+    expect(s.ctl.style('home', 'other')).toContain('--text:#ffffff');
+    expect(s.ctl.style('other', 'x')).toContain('--text:#cccccc');
+  });
+
+  it('lets a profile accent beat the owner accent', () => {
+    const s = setup();
+    s.set('settings.public', { accent: '#112233' });
+    s.set('appearance', { appearance: { profile: { accent: '#ffcc00' } } });
+    expect(s.root.style.getPropertyValue('--accent')).toBe('#ffcc00');
+    expect(s.root.style.getPropertyValue('--accent-contrast')).toBe('#111214');
+  });
+
+  it('reports contrast for the resolved text and background and keeps the choice', () => {
+    const s = setup();
+    s.set('appearance', {
+      appearance: { profile: {}, pages: {}, widgets: { 'home/a': { text: '#777777', background: '#7a7a7a' }, 'home/b': { text: '#ffffff', background: '#000000' }, 'home/c': { valueScale: 90 } } }
+    });
+    const a = s.ctl.contrast('home', 'a');
+    expect(a?.warn).toBe(true);
+    expect(a?.ratio).toBeLessThan(4.5);
+    expect(s.ctl.style('home', 'a')).toContain('--text:#777777');
+    expect(s.ctl.contrast('home', 'b')).toEqual({ ratio: 21, warn: false });
+    expect(s.ctl.contrast('home', 'c')).toBeNull();
+  });
+});
+
+describe('contrast helpers in the sdk', () => {
+  it('computes WCAG ratios', () => {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
+    expect(contrastReport('#777777', '#808080').warn).toBe(true);
+    expect(mixHex('#ffffff', '#000000', 0.5)).toBe('#808080');
+  });
+});
+

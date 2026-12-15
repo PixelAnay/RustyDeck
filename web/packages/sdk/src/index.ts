@@ -13,3 +13,5 @@ export type * from './topics';
 
 export type * from './topics-ext';
 export type * from './widget-meta';
+export { contrastRatio, contrastReport, relativeLuminance, mixHex, isHexColor, MIN_TEXT_CONTRAST } from './contrast';
+export type { ContrastReport } from './contrast';

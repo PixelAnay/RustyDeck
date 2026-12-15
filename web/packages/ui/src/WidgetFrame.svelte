@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
   import type { IconName } from './icon-names';
@@ -51,7 +51,10 @@
 
 <style>
   .frame { height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--inner-gap, var(--space-3));
-    background: var(--surface); border: var(--card-border, 0px) solid var(--border); border-radius: var(--radius-widget); padding: var(--pad); overflow: hidden; }
+    position: relative; isolation: isolate; color: var(--text); border: var(--card-border, 0px) solid var(--border); border-radius: var(--radius-widget); padding: var(--pad); overflow: hidden; }
+  /* The fill is its own layer so --widget-opacity dims the background and never the text. */
+  .frame::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; border-radius: inherit;
+    background: var(--card-bg, var(--surface)); opacity: var(--widget-opacity, 1); }
   /* Stale and offline: last value in muted text. No opacity, so contrast stays at AA. */
   .frame.muted-values { --text: var(--text-muted); }
   .frame.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -64,3 +67,5 @@
   .msg { min-width: 0; overflow-wrap: anywhere; }
   .act { align-self: flex-start; margin-top: auto; }
 </style>
+
+

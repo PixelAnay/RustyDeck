@@ -154,6 +154,59 @@ const APPEARANCE_RANGES: [(&str, f64, f64); 5] = [
     ("padding", 0.0, 32.0),
     ("border", 0.0, 4.0),
 ];
+/// Whole-number percentages of the per widget look keys.
+const APPEARANCE_PERCENTS: [(&str, i64, i64); 2] = [("opacity", 20, 100), ("valueScale", 50, 200)];
+
+/// `#rrggbb` only: a hash and six hex digits, either case.
+fn is_hex_color(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The per widget look keys: accent, background, text, opacity, align, titles, valueScale.
+fn check_look(what: &str, o: &serde_json::Map<String, Value>) -> Result<(), String> {
+    for key in ["accent", "text"] {
+        if let Some(v) = o.get(key) {
+            if !v.as_str().is_some_and(is_hex_color) {
+                return Err(format!(
+                    "`{what}.{key}` must be a color written as #rrggbb, for example #e0763a"
+                ));
+            }
+        }
+    }
+    if let Some(v) = o.get("background") {
+        if !v
+            .as_str()
+            .is_some_and(|s| s == "transparent" || is_hex_color(s))
+        {
+            return Err(format!(
+                "`{what}.background` must be a color written as #rrggbb, or the word transparent"
+            ));
+        }
+    }
+    for (key, lo, hi) in APPEARANCE_PERCENTS {
+        if let Some(v) = o.get(key) {
+            if !v.as_i64().is_some_and(|n| n >= lo && n <= hi) {
+                return Err(format!(
+                    "`{what}.{key}` must be a whole number from {lo} to {hi}"
+                ));
+            }
+        }
+    }
+    if let Some(v) = o.get("align") {
+        if !v
+            .as_str()
+            .is_some_and(|s| matches!(s, "start" | "center" | "end"))
+        {
+            return Err(format!(
+                "`{what}.align` must be one of start, center or end"
+            ));
+        }
+    }
+    if o.get("titles").is_some_and(|v| !v.is_boolean()) {
+        return Err(format!("`{what}.titles` must be true or false"));
+    }
+    Ok(())
+}
 const MAX_OVERRIDES: usize = 500;
 const MAX_CSS: usize = 64 * 1024;
 const MAX_THEMES: usize = 50;
@@ -183,7 +236,7 @@ fn check_overrides(what: &str, v: &Value) -> Result<(), String> {
     if o.get("surface").is_some_and(|s| !s.is_object()) {
         return Err(format!("`{what}.surface` must be a table"));
     }
-    Ok(())
+    check_look(what, o)
 }
 
 /// The `appearance` section: a profile table and per page and per widget override tables.
@@ -875,6 +928,50 @@ mod tests {
         let (_, p) = hub.snapshot("settings.public").expect("topic");
         assert_eq!(p["accent"], "#ff8800");
         assert_eq!(p["brightness"], 40);
+    }
+
+    #[test]
+    fn widget_look_keys_are_validated() {
+        let ok = json!({
+            "profile": {"accent": "#E0763A", "text": "#101010", "background": "transparent", "opacity": 20, "align": "end", "titles": false, "valueScale": 200},
+            "pages": {"home": {"background": "#00ff7f", "opacity": 100, "valueScale": 50, "align": "center", "titles": true}},
+            "widgets": {"home/cpu": {"accent": "#abcdef", "align": "start"}}
+        });
+        assert_eq!(validate_appearance(&ok), Ok(()));
+        for (bad, key) in [
+            (json!({"accent": "red"}), "accent"),
+            (json!({"accent": "#fff"}), "accent"),
+            (json!({"accent": "#12345g"}), "accent"),
+            (json!({"accent": "transparent"}), "accent"),
+            (json!({"accent": 5}), "accent"),
+            (json!({"text": "#1234567"}), "text"),
+            (json!({"text": "transparent"}), "text"),
+            (json!({"background": "none"}), "background"),
+            (json!({"background": "#12"}), "background"),
+            (json!({"opacity": 19}), "opacity"),
+            (json!({"opacity": 101}), "opacity"),
+            (json!({"opacity": 50.5}), "opacity"),
+            (json!({"opacity": "50"}), "opacity"),
+            (json!({"valueScale": 49}), "valueScale"),
+            (json!({"valueScale": 201}), "valueScale"),
+            (json!({"align": "left"}), "align"),
+            (json!({"align": 1}), "align"),
+            (json!({"titles": "yes"}), "titles"),
+        ] {
+            for data in [
+                json!({"profile": bad.clone()}),
+                json!({"pages": {"p": bad.clone()}}),
+                json!({"widgets": {"p/w": bad.clone()}}),
+            ] {
+                let err = validate_appearance(&data).expect_err(&format!("{data}"));
+                assert!(err.contains(&format!(".{key}`")), "{err}");
+            }
+        }
+        let err = validate_appearance(&json!({"widgets": {"p/w": {"opacity": 5}}})).expect_err("e");
+        assert_eq!(
+            err,
+            "`widgets.p/w.opacity` must be a whole number from 20 to 100"
+        );
     }
 
     #[test]

@@ -1,14 +1,15 @@
-// Appearance consumer. The agent publishes two always-on topics:
+﻿// Appearance consumer. The agent publishes two always-on topics:
 //   appearance       { appearance: <appearance.toml>, themes: [<named theme>], fonts: [{id, family, url}] }
 //   settings.public  { units, clock24h, language, theme }
 // This file turns them into CSS variables, a style element for custom CSS and @font-face rules. Pure parsing lives
 // here too so tests can feed a payload in and read variables out. The editor side is web/apps/editor/src/lib/appearance.ts.
-import { writable, type Readable } from '@rustydeck/sdk';
+import { contrastRatio, contrastReport, isHexColor, mixHex, relativeLuminance, writable, type ContrastReport, type Readable } from '@rustydeck/sdk';
 import type { Session } from '../store/session';
 
 // ---- Shapes ----
 
 export type Surface = 'card' | 'flat' | 'borderless';
+export type Align = 'start' | 'center' | 'end';
 export interface Appearance {
   font?: string;
   scale?: number;
@@ -17,6 +18,19 @@ export interface Appearance {
   padding?: number;
   border?: number;
   surface?: Surface;
+  /** `#rrggbb`: needle, bars and fills of the widget. */
+  accent?: string;
+  /** `#rrggbb` or `transparent`: the widget's surface. */
+  background?: string;
+  /** `#rrggbb`: primary text. Muted text is derived from it. */
+  text?: string;
+  /** Percent, 20 to 100: opacity of the widget background only. */
+  opacity?: number;
+  align?: Align;
+  /** False hides the widget's small title row. */
+  titles?: boolean;
+  /** Percent, 50 to 200: size of the big numbers. */
+  valueScale?: number;
 }
 export interface PanelTheme { name: string; tokens: Record<string, string>; css: string }
 export interface PanelFont { id: string; family: string; url: string }
@@ -47,7 +61,9 @@ const RANGES = {
   radius: [0, 32],
   gap: [0, 32],
   padding: [0, 32],
-  border: [0, 4]
+  border: [0, 4],
+  opacity: [20, 100],
+  valueScale: [50, 200]
 } as const;
 const NUMERIC = Object.keys(RANGES) as Array<keyof typeof RANGES>;
 const TOKEN_NAMES = ['bg', 'surface', 'surface-raised', 'border', 'border-strong', 'text', 'text-muted', 'accent', 'accent-contrast', 'ok', 'warn', 'crit'];
@@ -67,6 +83,12 @@ export function cleanAppearance(input: unknown): Appearance {
   const out: Appearance = {};
   if (typeof r.font === 'string' && /^[\w .-]{1,64}$/.test(r.font)) out.font = r.font;
   if (r.surface === 'card' || r.surface === 'flat' || r.surface === 'borderless') out.surface = r.surface;
+  if (isHexColor(r.accent)) out.accent = r.accent.toLowerCase();
+  if (isHexColor(r.text)) out.text = r.text.toLowerCase();
+  if (isHexColor(r.background)) out.background = r.background.toLowerCase();
+  else if (r.background === 'transparent') out.background = 'transparent';
+  if (r.align === 'start' || r.align === 'center' || r.align === 'end') out.align = r.align;
+  if (typeof r.titles === 'boolean') out.titles = r.titles;
   for (const k of NUMERIC) {
     const v = r[k];
     if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], Math.round(v)));
@@ -170,7 +192,12 @@ export function fontStack(id: string, fonts: readonly PanelFont[]): string {
 const FS_BASE: Record<string, number> = { '--fs-value': 1.5, '--fs-title': 1, '--fs-body': 0.9, '--fs-label': 0.8, '--fs-micro': 0.7 };
 
 /** Custom properties (and font-family) for one scope. Same names as the editor's preview (`cssVars`), plus the panel's own. */
-export function scopeStyle(a: Appearance, fonts: readonly PanelFont[], scope: 'root' | 'page' | 'widget' = 'root'): Record<string, string> {
+export function scopeStyle(
+  a: Appearance,
+  fonts: readonly PanelFont[],
+  scope: 'root' | 'page' | 'widget' = 'root',
+  base: BaseTheme = { name: 'graphite', tokens: {} }
+): Record<string, string> {
   const out: Record<string, string> = {};
   if (a.font !== undefined) {
     const stack = fontStack(a.font, fonts);
@@ -200,7 +227,27 @@ export function scopeStyle(a: Appearance, fonts: readonly PanelFont[], scope: 'r
     out['--pad'] = `${a.padding}px`;
   }
   if (a.border !== undefined) out['--card-border'] = `${a.border}px`;
+  if (a.accent !== undefined) Object.assign(out, accentVars(a.accent, base.name, base.tokens));
+  if (a.background !== undefined) out['--card-bg'] = a.background;
+  if (a.opacity !== undefined) out['--widget-opacity'] = String(a.opacity / 100);
+  if (a.align !== undefined) {
+    out['--align'] = a.align;
+    out['--justify'] = a.align === 'start' ? 'flex-start' : a.align === 'end' ? 'flex-end' : 'center';
+  }
+  if (a.titles !== undefined) out['--title-display'] = a.titles ? 'block' : 'none';
+  if (a.valueScale !== undefined) out['--value-scale'] = String(a.valueScale / 100);
   return out;
+}
+
+export interface BaseTheme {
+  name: (typeof BUILTIN_THEMES)[number];
+  tokens: Record<string, string>;
+}
+
+/** Text color variables. Muted text is the same color at 0.72 alpha, which Chromium 80 handles without color-mix. */
+export function textVars(text: string): Record<string, string> {
+  const n = parseInt(text.slice(1), 16);
+  return { '--text': text, '--text-muted': `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, 0.72)` };
 }
 
 export function styleText(vars: Record<string, string>): string {
@@ -212,19 +259,8 @@ export function resolveAppearance(ap: PanelAppearance, pageId: string, widgetId?
   return { ...ap.profile, ...(ap.pages[pageId] ?? {}), ...(widgetId ? (ap.widgets[`${pageId}/${widgetId}`] ?? {}) : {}) };
 }
 
-function luminance(hex: string): number {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = (v: number): number => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * ch((n >> 16) & 255) + 0.7152 * ch((n >> 8) & 255) + 0.0722 * ch(n & 255);
-}
-
-export function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
+const luminance = relativeLuminance;
+export { contrastRatio };
 
 const BASE_TOKENS: Record<(typeof BUILTIN_THEMES)[number], { bg: string; surface: string; text: string }> = {
   graphite: { bg: '#111214', surface: '#1a1b1e', text: '#eceae6' },
@@ -267,6 +303,8 @@ export interface AppearanceController {
   state: Readable<AppearanceState>;
   /** Scope for one page: `scope(pageId)`, or one widget: `scope(pageId, widgetId)`. Inline style text, empty when nothing is set. */
   style(pageId: string, widgetId?: string): string;
+  /** Text and background contrast of a widget's resolved colors. null when neither text nor background is customized. */
+  contrast(pageId: string, widgetId: string): ContrastReport | null;
   /** The surface for a widget: card (default), flat or borderless. */
   surface(pageId: string, widgetId: string): Surface;
   setCareBlack(on: boolean): void;
@@ -298,6 +336,7 @@ export function createAppearance(opts: AppearanceOptions): AppearanceController 
   let cur: AppearanceState = { ap: EMPTY_APPEARANCE, pub: {}, careBlack: false, loaded: { appearance: false, pub: false } };
   const state = writable<AppearanceState>(cur);
   let applied = new Set<string>();
+  let curBase: BaseTheme = { name: fallback, tokens: {} };
 
   const sheet = doc.createElement('style');
   sheet.id = STYLE_ID;
@@ -333,11 +372,13 @@ export function createAppearance(opts: AppearanceOptions): AppearanceController 
     else if (choice === 'system') base = dark() ? 'graphite' : 'paper';
     else if (choice !== null && (BUILTIN_THEMES as readonly string[]).includes(choice)) base = choice as (typeof BUILTIN_THEMES)[number];
     root.setAttribute('data-theme', base);
+    curBase = { name: base, tokens: user?.tokens ?? {} };
 
     const vars: Record<string, string> = {};
     if (user) for (const [k, v] of Object.entries(user.tokens)) vars[`--${k}`] = v;
-    Object.assign(vars, scopeStyle(ap.profile, ap.fonts, 'root'));
-    if (pub.accent) Object.assign(vars, accentVars(pub.accent, base, user?.tokens));
+    Object.assign(vars, scopeStyle(ap.profile, ap.fonts, 'root', curBase));
+    // The owner's global accent, unless the profile sets its own (more specific).
+    if (pub.accent && ap.profile.accent === undefined) Object.assign(vars, accentVars(pub.accent, base, user?.tokens));
     setVars(vars);
 
     if (pub.language) root.setAttribute('lang', pub.language);
@@ -370,7 +411,23 @@ export function createAppearance(opts: AppearanceOptions): AppearanceController 
     style: (pageId, widgetId) => {
       const { ap } = cur;
       const scope = widgetId === undefined ? ap.pages[pageId] : ap.widgets[`${pageId}/${widgetId}`];
-      return scope ? styleText(scopeStyle(scope, ap.fonts, widgetId === undefined ? 'page' : 'widget')) : '';
+      const vars = scope ? scopeStyle(scope, ap.fonts, widgetId === undefined ? 'page' : 'widget', curBase) : {};
+      // Text is resolved here (profile, page, widget) because --text also drives page chrome and cannot be set on a page.
+      if (widgetId !== undefined) {
+        const text = resolveAppearance(ap, pageId, widgetId).text;
+        if (text !== undefined) Object.assign(vars, textVars(text));
+      }
+      return styleText(vars);
+    },
+    contrast: (pageId, widgetId) => {
+      const r = resolveAppearance(cur.ap, pageId, widgetId);
+      if (r.text === undefined && r.background === undefined) return null;
+      const t = BASE_TOKENS[curBase.name];
+      const page = curBase.tokens.bg ?? t.bg;
+      const text = r.text ?? curBase.tokens.text ?? t.text;
+      let bg = r.background === 'transparent' ? page : (r.background ?? curBase.tokens.surface ?? t.surface);
+      if (r.opacity !== undefined) bg = mixHex(bg, page, r.opacity / 100);
+      return contrastReport(text, bg);
     },
     surface: (pageId, widgetId) => resolveAppearance(cur.ap, pageId, widgetId).surface ?? 'card',
     setCareBlack: (on) => {

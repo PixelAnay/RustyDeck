@@ -82,7 +82,11 @@ async fn local_serves_artwork_and_lan_needs_a_paired_device() {
 
     for path in [format!("/asset/{id}"), "/asset/art-00ff".to_string()] {
         let (s, _) = get(&lan, &path, "192.168.1.5:47601", None).await;
-        assert_eq!(s, StatusCode::UNAUTHORIZED, "lan {path} without a paired device");
+        assert_eq!(
+            s,
+            StatusCode::UNAUTHORIZED,
+            "lan {path} without a paired device"
+        );
     }
 }
 

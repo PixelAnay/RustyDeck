@@ -1,4 +1,4 @@
-// A change of clock, unit or language redraws the widgets that format values, but never resets a running timer or Pomodoro.
+﻿// A change of clock, unit or language redraws the widgets that format values, but never resets a running timer or Pomodoro.
 import { flushSync } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { writable } from '@rustydeck/sdk';
@@ -14,7 +14,7 @@ function controller() {
   let prefs: ReturnType<AppearanceController['prefs']> = { hour12: undefined, tempUnit: 'C', language: undefined };
   const base: AppearanceState = { ap: EMPTY_APPEARANCE, pub: {}, careBlack: false, loaded: { appearance: true, pub: true } };
   const state = writable<AppearanceState>(base);
-  const ctl: AppearanceController = { state, style: () => '', surface: () => 'card', setCareBlack: () => undefined, prefs: () => prefs, stop: () => undefined };
+  const ctl: AppearanceController = { state, style: () => '', contrast: () => null, surface: () => 'card', setCareBlack: () => undefined, prefs: () => prefs, stop: () => undefined };
   return {
     ctl,
     change(p: Partial<typeof prefs>) {

@@ -1,4 +1,4 @@
-// The appearance code (themes, custom CSS, fonts, overrides) is a separate chunk that loads right after the first paint, so
+﻿// The appearance code (themes, custom CSS, fonts, overrides) is a separate chunk that loads right after the first paint, so
 // it costs the entry bundle almost nothing. This stand-in has the same surface and forwards to the real controller once loaded.
 import { writable } from '@rustydeck/sdk';
 import type { AppearanceController, AppearanceOptions, AppearanceState } from './appearance';
@@ -29,6 +29,7 @@ export function lazyAppearance(opts: AppearanceOptions, load: () => Promise<type
   return {
     state,
     style: (page, widget) => impl?.style(page, widget) ?? '',
+    contrast: (page, widget) => impl?.contrast(page, widget) ?? null,
     surface: (page, widget) => impl?.surface(page, widget) ?? 'card',
     setCareBlack: (on) => {
       care = on;
