@@ -186,7 +186,7 @@
 
   {#if current}
     {@const diff = diffs[current.id]}
-    <section class="card" aria-labelledby="pl-review">
+    <section class="review stack" aria-labelledby="pl-review">
       <h2 id="pl-review">{t('pl.reviewTitle', { name: current.name })}</h2>
       <dl>
         <dt>{t('pl.by')}</dt>
@@ -243,6 +243,14 @@
 </Page>
 
 <style>
+  section {
+    padding-top: var(--space-6);
+    border-top: var(--line);
+  }
+  section:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
   h2,
   h3 {
     margin: 0;
@@ -273,15 +281,14 @@
   }
   .lines li {
     padding-inline-start: var(--space-4);
-    border-inline-start: 3px solid var(--border-strong);
+    border-inline-start: var(--line);
   }
   .lines li.warn {
-    border-inline-start-color: var(--warn);
+    border-inline-start: 1px dotted var(--warn);
   }
   .diff {
     padding: var(--space-4);
-    border: 1px solid var(--warn);
-    border-radius: var(--radius-control);
+    border: 1px dotted var(--warn);
   }
   .diff ul {
     margin: var(--space-2) 0 0;

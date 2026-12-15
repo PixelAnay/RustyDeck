@@ -53,13 +53,11 @@
     width: 216px;
     height: 216px;
     max-width: 100%;
-    border-radius: var(--radius-control);
   }
   svg {
     display: block;
     max-width: 100%;
     height: auto;
-    border-radius: var(--radius-control);
   }
   .note {
     color: var(--text-muted);

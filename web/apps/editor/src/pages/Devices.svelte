@@ -165,7 +165,7 @@
     display: grid;
     gap: var(--space-2);
     padding: var(--space-5) 0;
-    border-top: 1px solid var(--border);
+    border-top: var(--line-soft);
   }
   .empty-title {
     font-weight: 600;

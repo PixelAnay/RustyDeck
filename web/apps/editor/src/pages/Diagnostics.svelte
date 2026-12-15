@@ -111,8 +111,8 @@
     gap: var(--space-3) var(--space-6);
     margin: 0;
     padding: var(--space-4) 0;
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
+    border-top: var(--line-soft);
+    border-bottom: var(--line-soft);
     align-self: stretch;
   }
   dt {

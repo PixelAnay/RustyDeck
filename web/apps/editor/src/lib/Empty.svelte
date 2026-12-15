@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import type { Snippet } from 'svelte';
   import { t } from './i18n';
 
@@ -24,10 +24,8 @@
     display: grid;
     gap: var(--space-3);
     justify-items: start;
-    padding: var(--space-6);
-    background: var(--surface);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-card);
+    padding: var(--space-5) var(--space-6);
+    border: var(--line);
   }
   h1 {
     font-size: 1.25rem;
@@ -38,10 +36,9 @@
   }
   .pending {
     color: var(--text);
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 500;
     padding: 0 var(--space-3);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-chip);
+    border: var(--line);
   }
 </style>

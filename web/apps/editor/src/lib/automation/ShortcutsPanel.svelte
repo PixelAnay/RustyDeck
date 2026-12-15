@@ -189,7 +189,7 @@
       </div>
       {#if saveError}<p class="msg-err" role="alert">{saveError}</p>{/if}
     {:else}
-      <form class="card" onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={t(isNew ? 'sc.form.new' : 'sc.form.edit')}>
+      <form class="formbox" onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={t(isNew ? 'sc.form.new' : 'sc.form.edit')}>
         <h3>{t(KIND_LABEL[draft.kind])}</h3>
         <p class="hint">{t(KIND_HELP[draft.kind])}</p>
 
@@ -290,6 +290,12 @@
 </div>
 
 <style>
+  .formbox {
+    display: grid;
+    gap: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: var(--line-soft);
+  }
   h3 {
     margin: 0;
     font-size: 1rem;

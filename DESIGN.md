@@ -1,4 +1,4 @@
-# DESIGN.md
+﻿# DESIGN.md
 
 Visual and interaction direction for RustyDeck. This file is the source of truth for how RustyDeck looks, moves and
 reads. Every major decision has a one-line reason next to it. If you change a decision, change the reason too.
@@ -94,7 +94,7 @@ files so the phone never needs the internet to render text.
 
 Rules:
 - All live numbers use `font-variant-numeric: tabular-nums` so digits do not shift as values change.
-- Units render smaller and in `--text-muted` next to the value: `47` `°C`. The value is the hero, the unit explains it.
+- Units render smaller and in `--text-muted` next to the value: `47` `Â°C`. The value is the hero, the unit explains it.
 - No all-caps labels with wide letter spacing. Labels are sentence case.
 - Users can pick another font or upload their own (BLUEPRINT.md section 13.5). The scale below still applies.
 
@@ -133,7 +133,15 @@ without boxes around everything.
 | Buttons, inputs | 6 px | Clearly a control, distinct from a card. |
 | Chips, small tags | 4 px | Small things with small corners. |
 | Dialogs, sheets | 12 px | The largest surface gets the largest corner. |
-Users can change the widget radius (0 to 32 px). No element is ever fully pill-shaped except toggles.
+Users can change the widget radius (0 to 32 px). These radii describe the panel only. The editor has no rounding at all (see 5.2.1).
+
+#### 5.2.1 Editor lines and corners (D-025)
+- **Square corners.** Every editor radius token is 0. No circles, no pills, no rounded toggles. Reason: the editor is a drafting surface for a grid of rectangles, and square corners match the canvas it edits.
+- **Dotted lines.** Every border and divider is a 1 px dotted line: `--line` (strong, for controls and zones) or `--line-soft` (quiet, for list rows and section rules). Reason: dotted lines separate without adding weight, so whitespace carries the grouping. Strong dotted lines are 3:1 or better against the background in all three themes.
+- **No card boxes.** Sections are grouped by spacing and a dotted rule. A box is used only for things that float or are separate (menus, the empty state, alerts).
+- **Accent use.** The rust accent marks the primary button, the focus ring, and selection (current nav item, current page, selected widget). Nothing else.
+- **Switches** are a square dotted track with a square thumb; on moves the thumb right and darkens it.
+- **Layout screen** fills the viewport on windows 900 px and wider. The library, canvas and inspector scroll inside themselves, and the canvas is the largest grid-shaped rectangle that fits the middle zone. Below 900 px the page scrolls and the inspector is a bottom sheet.
 
 ### 5.3 Elevation
 - Panel: **no shadows.** Widgets separate by surface tone. Reason: shadows on a dark, always-on screen add blur work
@@ -149,6 +157,7 @@ RustyDeck's repeated mark is the **scale line**: a hairline with small tick mark
 - Gauges use ticks around the arc instead of a thick filled ring.
 - Charts use tick marks on the axis instead of grid lines across the plot.
 - Progress (quotas, timers, downloads) uses the same line with a filled segment.
+- The editor no longer draws tick marks under its navigation (D-025). The current item has a 2 px accent rule under its label; the dotted lines are the editor's own voice.
 
 Reason: it gives every data widget the same "instrument" voice, it is specific to a monitoring product, and it is
 cheap to draw (a few lines, no gradients).
@@ -222,9 +231,9 @@ Every widget renders all of these. No widget shows a blank box or a bare spinner
 
 | State | What it shows | Example |
 |---|---|---|
-| **Live** | The value | `47 °C` |
+| **Live** | The value | `47 Â°C` |
 | **Loading** (first data only) | The widget title and a short "Waiting for data" line | Shown at most a few seconds after page load |
-| **Stale** | Last value in `--text-muted` plus its age | `47 °C · 2 min ago` |
+| **Stale** | Last value in `--text-muted` plus its age | `47 Â°C Â· 2 min ago` |
 | **Needs setup** | What is missing and one action | "Connect Home Assistant to see your lights. Open setup" (opens the editor on the right card) |
 | **Not available** | Why, in plain words | "GPU temperature is not reported by this computer." |
 | **Error** | What failed and what to do | "Could not reach api.open-meteo.com. Retrying in 30 s." |
@@ -263,7 +272,7 @@ The panel is on for hours. Design choices that protect the screen and the batter
 - Plain, specific, sentence case. "Pair this phone", not "Get started".
 - Say what happened and what to do next. "Phone not found. Check that USB debugging is on." not "Error 3".
 - No em dashes in UI text. No marketing words (powerful, seamless, next generation). No exclamation marks.
-- Numbers with units and a space: `12 %`, `47 °C`, `3.2 MB/s`. Follow the user's locale for decimals and time.
+- Numbers with units and a space: `12 %`, `47 Â°C`, `3.2 MB/s`. Follow the user's locale for decimals and time.
 - Placeholders say what goes there: "Folder path", "https://example.com/feed.xml". Never fake names or fake data.
 
 ## 14. Accessibility
@@ -294,3 +303,5 @@ The panel is on for hours. Design choices that protect the screen and the batter
 6. Keyboard and screen reader pass in the editor.
 7. No new animation without a purpose written in section 11.
 8. antislop Delivery Gate run and reported.
+
+

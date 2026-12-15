@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { tick } from 'svelte';
   import { findConflicts, type Rect } from '@rustydeck/grid';
   import { cellAt, cellDelta, itemsOf, resolveGesture, type Outcome } from '../canvas';
@@ -137,11 +137,14 @@
 <svelte:window onpointermove={onMove} onpointerup={onUp} onpointercancel={() => (drag = null)} onkeydown={onWindowKey} />
 
 <div class="wrap">
+  <div class="stage">
   <div
     class="frame"
     class:dragging={drag !== null}
     class:fallback={!live}
     style:aspect-ratio="{grid.cols} / {grid.rows}"
+    style:--cols={grid.cols}
+    style:--rows={grid.rows}
     role="group"
     aria-label={t('canvas.label', { page: page?.title ?? '' })}
     aria-describedby="canvas-help"
@@ -196,6 +199,7 @@
       {/if}
     {/if}
   </div>
+  </div>
 
   <p id="canvas-help" class="help">{t('canvas.help')}</p>
   {#if previewStatus === 'unavailable'}
@@ -209,14 +213,33 @@
   .wrap {
     display: grid;
     gap: var(--space-3);
+    align-content: start;
     min-width: 0;
+    min-height: 0;
+  }
+  /* The stage is the space the canvas may use. On wide windows the canvas is the largest grid-shaped
+     rectangle that fits it, so the page never needs to scroll to see the whole canvas. */
+  .stage {
+    min-width: 0;
+  }
+  @media (min-width: 900px) {
+    .wrap {
+      grid-template-rows: minmax(0, 1fr) auto;
+      height: 100%;
+    }
+    .stage {
+      container-type: size;
+      min-height: 12rem;
+    }
+    .frame {
+      width: min(100cqw, calc(100cqh * var(--cols) / var(--rows)));
+    }
   }
   .frame {
     position: relative;
     width: 100%;
     background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-card);
+    border: var(--line);
     touch-action: none;
     user-select: none;
   }
@@ -250,8 +273,8 @@
     color: var(--text);
     text-align: start;
     background: transparent;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-control);
+    border: var(--line);
+    border-radius: 0;
     cursor: grab;
     transition:
       left 120ms var(--ease),
@@ -265,11 +288,13 @@
   .box:hover {
     border-color: var(--text);
   }
+  /* Selection: the one place the accent outlines a widget. The dotted edge stays, so it reads in any theme. */
   .box.selected {
-    border: 2px solid var(--accent);
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
   }
   .box.conflict {
-    border-style: dashed;
     border-color: var(--crit);
   }
   .box.held {
@@ -288,8 +313,7 @@
     max-width: calc(100% - var(--space-4));
     padding: var(--space-1) var(--space-3);
     background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-chip);
+    border: var(--line-soft);
     font-size: 0.8125rem;
     line-height: 1.3;
   }
@@ -318,14 +342,15 @@
     width: 20px;
     height: 20px;
     background: var(--accent);
-    border-radius: var(--radius-chip) 0 var(--radius-control) 0;
     cursor: nwse-resize;
   }
   .ghost {
     position: absolute;
     z-index: 2;
-    border: 2px dashed var(--text);
-    border-radius: var(--radius-control);
+    border: var(--line);
+    border-color: var(--text);
+    outline: 1px dotted var(--text);
+    outline-offset: -3px;
     pointer-events: none;
   }
   .empty-page {
@@ -342,11 +367,11 @@
     padding: var(--space-3) var(--space-5);
     color: var(--text-muted);
     background: var(--surface-raised);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-card);
+    border: var(--line);
   }
   .help {
     color: var(--text-muted);
     font-size: 0.8125rem;
+    max-width: 70ch;
   }
 </style>

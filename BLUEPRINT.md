@@ -1,4 +1,4 @@
-# RustyDeck blueprint
+﻿# RustyDeck blueprint
 
 The complete technical plan for RustyDeck: what we build, how it is structured, how the parts talk, how it stays secure
 and light, which features of the original PhoneBox we carry over, and the ordered TODO list.
@@ -1581,6 +1581,7 @@ change if revised.
 | D-022 | USB listener authenticates the device key in the `X-RustyDeck-Key` header at the WebSocket upgrade, not in `hello` | The session loop reads `hello` itself; checking at upgrade rejects bad callers before any session exists |
 | D-023 | Log files rotate daily and keep 5 files | tracing-appender cannot rotate by size; revisit if size caps matter |
 | D-024 | Linux and macOS work is ignored for now: M6.5, M6.6 are marked [-], and M11.1, M11.3, M11.4, M11.6 cover Windows and Android only | Owner decision. Revisit after 1.0 |
+| D-025 | Editor uses dotted lines for every border and divider (`--line`, `--line-soft`), square corners everywhere (radius tokens are 0, switches are square), no card boxes, and a Layout screen that fills the viewport with internally scrolling zones | Owner direction: minimal, modern, clean. The panel is unchanged. Found while doing it: visually hidden text inside a scrolling zone escaped its clip because the zone was not positioned, which made the Layout page 3400 px tall. Zones are now `position: relative` |
 
 ## 22. Risks and open questions
 
@@ -1609,3 +1610,4 @@ or hardware. Choices that differ from the text above:
   live listener restart are not wired.
 - Installer: Inno Setup (`tools/installer/rustydeck.iss`), not WiX. Signing plan: `docs/SIGNING.md`. Pages demo:
   `.github/workflows/pages-demo.yml` (manual).
+

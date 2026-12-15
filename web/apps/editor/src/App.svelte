@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { agent } from './lib/agent.svelte';
   import { t, type MessageKey } from './lib/i18n';
   import { WELCOME_HASH, hrefFor, isDefaultHash, labelFor, resolveHash, routes } from './lib/router';
@@ -65,6 +65,7 @@
 
 <svelte:window onhashchange={onHashChange} />
 
+<div class="shell" class:fill={currentId === 'layout' && !showBoot}>
 <a class="skip" href="#main-content" onclick={(e) => { e.preventDefault(); main?.focus(); }}>{t('app.skip')}</a>
 
 <header class="top">
@@ -141,18 +142,24 @@
     <Diagnostics />
   {/if}
 </main>
+</div>
 
 <style>
+  .shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
   .skip {
     position: absolute;
     inset-inline-start: var(--space-3);
     top: -100px;
-    z-index: 10;
+    z-index: 30;
     padding: var(--space-3) var(--space-5);
     background: var(--surface-raised);
     color: var(--text);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-control);
+    border: var(--line);
   }
   .skip:focus {
     top: var(--space-3);
@@ -164,13 +171,13 @@
     align-items: center;
     column-gap: var(--space-6);
     padding: 0 var(--space-6);
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--line);
   }
   .brand {
     margin: 0;
     font-weight: 600;
-    font-size: 1rem;
+    font-size: 0.9375rem;
+    letter-spacing: 0.01em;
   }
   nav {
     min-width: 0;
@@ -179,16 +186,16 @@
   }
   ul {
     display: flex;
-    gap: var(--space-2);
+    gap: var(--space-1);
     margin: 0;
     padding: 0;
     list-style: none;
   }
+  /* The current page is marked by weight, full text color and a 2 px accent rule under the label. */
   nav a {
-    position: relative;
     display: flex;
     align-items: center;
-    min-height: 56px;
+    min-height: 48px;
     padding: 0 var(--space-4);
     color: var(--text-muted);
     text-decoration: none;
@@ -196,34 +203,31 @@
   }
   nav a:hover {
     color: var(--text);
-    background: var(--bg);
+    background: var(--surface);
   }
   nav a:active {
     background: var(--border);
   }
-  /* Scale line motif: a tick under each section, longer and in the accent for the current one. */
-  nav a::after {
-    content: '';
-    position: absolute;
-    inset-inline: var(--space-4);
-    bottom: 0;
-    height: 6px;
-    background: linear-gradient(var(--border-strong), var(--border-strong)) center bottom / 1px 6px no-repeat;
-  }
   nav a.current {
     color: var(--text);
     font-weight: 600;
-  }
-  nav a.current::after {
-    background: linear-gradient(var(--accent), var(--accent)) center bottom / 2px 12px no-repeat;
-    height: 12px;
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
 
   .agent {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
     margin: 0;
     font-size: 0.8125rem;
-    font-weight: 500;
     white-space: nowrap;
+    color: var(--text-muted);
+  }
+  .agent::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    background: currentColor;
   }
   .agent.ok {
     color: var(--ok);
@@ -234,26 +238,25 @@
   .agent.crit {
     color: var(--crit);
   }
-  .agent.muted {
-    color: var(--text-muted);
-  }
 
   .demo {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-3) var(--space-6);
-    background: var(--surface-raised);
-    border-bottom: 1px solid var(--warn);
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-6);
+    border-bottom: var(--line-soft);
+    color: var(--text-muted);
   }
   .demo p {
     margin: 0;
   }
 
   main {
-    padding: var(--space-7) var(--space-6) var(--space-8);
+    flex: 1;
+    min-height: 0;
+    padding: var(--space-6) var(--space-6) var(--space-7);
   }
   main:focus {
     outline: none;
@@ -263,7 +266,7 @@
     gap: var(--space-3);
     max-width: 40rem;
     margin-inline: auto;
-    padding-top: var(--space-7);
+    padding-top: var(--space-6);
   }
   .muted {
     color: var(--text-muted);
@@ -283,8 +286,22 @@
     color: var(--accent-contrast);
   }
 
+  /* The Layout screen owns the viewport on wide windows: the page never scrolls, its zones do. */
+  @media (min-width: 900px) {
+    .shell.fill {
+      height: 100vh;
+      height: 100dvh;
+    }
+    .shell.fill main {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding-bottom: var(--space-5);
+    }
+  }
+
   /* Under 900 px the brand and status share the first row, the sections scroll in the second. */
-  @media (max-width: 900px) {
+  @media (max-width: 899px) {
     .top {
       grid-template-columns: 1fr auto;
       padding: 0 var(--space-4);
@@ -295,10 +312,13 @@
     }
     .brand,
     .agent {
-      padding: var(--space-4) 0;
+      padding: var(--space-3) 0;
+    }
+    .demo {
+      padding-inline: var(--space-4);
     }
     main {
-      padding: var(--space-6) var(--space-4) var(--space-8);
+      padding: var(--space-5) var(--space-4) var(--space-7);
     }
   }
 </style>

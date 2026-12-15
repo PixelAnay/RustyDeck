@@ -115,8 +115,7 @@
     gap: var(--grid-gap, 12px);
     padding: var(--space-5);
     background: var(--bg);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-control);
+    border: var(--line);
     font-family: var(--font);
     font-size: calc(0.875rem * var(--scale, 1));
   }
@@ -126,8 +125,7 @@
     flex: 1;
     padding: var(--card-padding, 16px);
     background: var(--surface);
-    border: var(--card-border, 1px) solid var(--border);
-    border-radius: var(--radius-card);
+    border: var(--card-border, 1px) dotted var(--border-strong);
   }
   .sample[data-surface='flat'] .tile {
     border-color: transparent;

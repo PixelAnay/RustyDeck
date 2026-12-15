@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import type { FieldModel } from '../options';
   import { t } from '../i18n';
 
@@ -130,8 +130,14 @@
     font: inherit;
     color: var(--text);
     background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-control);
+    border: var(--line);
+    border-radius: 0;
+  }
+  input[type='text']:focus-visible,
+  input[type='number']:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    border-color: var(--accent);
   }
   textarea {
     resize: vertical;
@@ -159,37 +165,6 @@
     gap: var(--space-4);
     min-height: 44px;
   }
-  input[type='checkbox'] {
-    appearance: none;
-    flex: none;
-    position: relative;
-    width: 40px;
-    height: 24px;
-    margin: 0;
-    background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: 12px;
-    cursor: pointer;
-  }
-  input[type='checkbox']::after {
-    content: '';
-    position: absolute;
-    inset-block-start: 2px;
-    inset-inline-start: 2px;
-    width: 18px;
-    height: 18px;
-    background: var(--text-muted);
-    border-radius: 50%;
-    transition: transform 80ms var(--ease);
-  }
-  input[type='checkbox']:checked {
-    background: var(--surface-raised);
-    border-color: var(--text);
-  }
-  input[type='checkbox']:checked::after {
-    background: var(--text);
-    transform: translateX(16px);
-  }
   .segments {
     display: flex;
     flex-wrap: wrap;
@@ -202,16 +177,18 @@
     min-height: 44px;
     padding: 0 var(--space-4);
     font-weight: 400;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-control);
+    color: var(--text-muted);
+    border: var(--line-soft);
     cursor: pointer;
   }
   .seg:hover {
+    color: var(--text);
     background: var(--surface-raised);
   }
   .seg.on {
     font-weight: 600;
-    border-color: var(--text);
+    color: var(--text);
+    border: var(--line);
     background: var(--surface-raised);
     text-decoration: underline;
     text-underline-offset: 3px;

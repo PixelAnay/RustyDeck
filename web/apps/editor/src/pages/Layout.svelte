@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { tick } from 'svelte';
   import Empty from '../lib/Empty.svelte';
   import { agent } from '../lib/agent.svelte';
@@ -175,9 +175,11 @@
 
 <style>
   .layout {
-    display: grid;
-    gap: var(--space-5);
-    max-width: 100rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 100%;
+    max-width: 112rem;
     margin-inline: auto;
   }
   .bar {
@@ -185,7 +187,9 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
+    gap: var(--space-2) var(--space-4);
+    padding-bottom: var(--space-3);
+    border-bottom: var(--line-soft);
   }
   h1:focus {
     outline: none;
@@ -194,7 +198,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .save {
     margin-inline-end: var(--space-3);
@@ -219,36 +223,7 @@
     gap: var(--space-3);
     min-height: 44px;
     margin-inline-start: var(--space-3);
-  }
-  .switch input {
-    appearance: none;
-    position: relative;
-    width: 40px;
-    height: 24px;
-    margin: 0;
-    background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: 12px;
-    cursor: pointer;
-  }
-  .switch input::after {
-    content: '';
-    position: absolute;
-    inset-block-start: 2px;
-    inset-inline-start: 2px;
-    width: 18px;
-    height: 18px;
-    background: var(--text-muted);
-    border-radius: 50%;
-    transition: transform 80ms var(--ease);
-  }
-  .switch input:checked {
-    background: var(--surface-raised);
-    border-color: var(--text);
-  }
-  .switch input:checked::after {
-    background: var(--text);
-    transform: translateX(16px);
+    color: var(--text-muted);
   }
 
   .status {
@@ -258,10 +233,9 @@
     display: grid;
     gap: var(--space-4);
     justify-items: start;
-    padding: var(--space-5);
-    border: 1px solid var(--crit);
-    border-radius: var(--radius-card);
-    background: var(--surface);
+    padding: var(--space-4) var(--space-5);
+    border: var(--line);
+    border-color: var(--crit);
   }
   .error p {
     color: var(--crit);
@@ -272,11 +246,10 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-4) var(--space-5);
-    background: var(--surface-raised);
-    border: 1px solid var(--warn);
-    border-radius: var(--radius-card);
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: var(--line);
+    border-color: var(--warn);
   }
   .notice {
     border-color: var(--border-strong);
@@ -291,7 +264,7 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .first {
     max-width: 44rem;
@@ -309,45 +282,68 @@
     justify-items: start;
   }
 
+  /* Three zones separated by dotted rules, no boxes. Each zone scrolls inside itself; the page does not. */
   .zones {
     display: grid;
-    grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr) minmax(16rem, 20rem);
-    gap: var(--space-6);
-    align-items: start;
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: 16.5rem minmax(0, 1fr) 18.5rem;
+    grid-template-rows: minmax(0, 1fr);
   }
   .zone {
+    position: relative;
     min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
   .left,
   .right {
     display: grid;
-    gap: var(--space-6);
     align-content: start;
-    max-height: calc(100vh - 11rem);
-    overflow-y: auto;
-    padding-inline-end: var(--space-2);
+    gap: var(--space-6);
+  }
+  .left {
+    padding-inline-end: var(--space-5);
+    border-inline-end: var(--line-soft);
+  }
+  .right {
+    padding-inline-start: var(--space-5);
+    border-inline-start: var(--line-soft);
   }
   .center {
-    position: sticky;
-    top: var(--space-3);
+    display: grid;
+    padding-inline: var(--space-5);
   }
 
   /* Under 900 px the canvas leads, the library follows, and the inspector becomes a bottom sheet (DESIGN.md 8.2). */
   @media (max-width: 899px) {
+    .layout {
+      flex: none;
+    }
     .zones {
+      display: grid;
+      flex: none;
       grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
       gap: var(--space-5);
     }
+    .zone {
+      overflow: visible;
+    }
     .center {
-      position: static;
       order: -1;
+      padding-inline: 0;
     }
     .left {
-      max-height: none;
-      overflow: visible;
+      padding-inline-end: 0;
+      border-inline-end: 0;
     }
     .right {
       display: none;
+      padding-inline-start: 0;
+      border-inline-start: 0;
     }
     .sheet-open .right {
       position: fixed;
@@ -356,11 +352,10 @@
       z-index: 15;
       display: grid;
       max-height: 60vh;
-      padding: var(--space-5);
+      overflow-y: auto;
+      padding: var(--space-4);
       background: var(--surface-raised);
-      border-top: 1px solid var(--border-strong);
-      border-radius: var(--radius-card) var(--radius-card) 0 0;
-      box-shadow: var(--shadow);
+      border-top: var(--line);
     }
     .sheet-open {
       padding-bottom: 60vh;

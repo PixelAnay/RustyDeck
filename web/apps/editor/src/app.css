@@ -1,4 +1,4 @@
-/* Tokens come from DESIGN.md section 3. Components use tokens only. */
+﻿/* Tokens come from DESIGN.md section 3. Components use tokens only. */
 :root,
 :root[data-theme='paper'] {
   color-scheme: light;
@@ -61,9 +61,12 @@
   /* A QR code needs dark modules on a light field in every theme, so these two do not follow the theme. */
   --qr-paper: #ffffff;
   --qr-ink: #000000;
-  --radius-control: 6px;
-  --radius-card: 10px;
-  --radius-chip: 4px;
+  /* Owner direction (D-025): square corners everywhere, dotted lines for every border. */
+  --radius-control: 0;
+  --radius-card: 0;
+  --radius-chip: 0;
+  --line: 1px dotted var(--border-strong);
+  --line-soft: 1px dotted var(--border);
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --font: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
@@ -135,6 +138,8 @@ code,
   font-size: 0.8125rem;
 }
 
+
+/* Controls. Dotted lines, square corners, one accent for the primary action (DESIGN.md 5, D-025). */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -145,23 +150,20 @@ code,
   font-weight: 500;
   color: var(--text);
   background: transparent;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  transition: background-color 80ms var(--ease), transform 80ms var(--ease);
+  border: var(--line);
+  border-radius: 0;
+  transition: background-color 80ms var(--ease);
 }
 .btn:hover {
   background: var(--surface-raised);
-  border-color: var(--text-muted);
 }
 .btn:active {
-  transform: scale(0.97);
   background: var(--border);
 }
 .btn:disabled {
   color: var(--text-muted);
-  border-style: dashed;
+  border: var(--line-soft);
   background: transparent;
-  transform: none;
 }
 .btn-primary {
   color: var(--accent-contrast);
@@ -170,7 +172,7 @@ code,
 }
 .btn-primary:hover {
   background: var(--accent);
-  border-color: var(--text);
+  filter: brightness(1.08);
 }
 .btn-primary:active {
   background: var(--accent);
@@ -179,15 +181,13 @@ code,
 .btn-primary:disabled {
   color: var(--text-muted);
   background: transparent;
-  border-color: var(--border-strong);
+  border: var(--line-soft);
 }
-
 .btn-danger {
   color: var(--crit);
   border-color: var(--crit);
 }
 .btn-danger:hover {
-  border-color: var(--crit);
   background: var(--surface-raised);
 }
 
@@ -197,16 +197,58 @@ code,
   font: inherit;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
+  border: var(--line);
+  border-radius: 0;
+}
+.input:hover {
+  background: var(--surface-raised);
+}
+.input:focus-visible {
+  border-color: var(--accent);
 }
 .input:disabled {
   cursor: not-allowed;
-  border-style: dashed;
+  border: var(--line-soft);
   color: var(--text-muted);
 }
 .input[aria-invalid='true'] {
   border-color: var(--crit);
+}
+
+/* Switches are square: a dotted track and a square thumb. Checked moves the thumb and darkens it. */
+input[role='switch'] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  background: var(--surface);
+  border: var(--line);
+  border-radius: 0;
+  cursor: pointer;
+}
+input[role='switch']::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  width: 12px;
+  height: 12px;
+  background: var(--text-muted);
+  transition: transform 80ms var(--ease);
+}
+input[role='switch']:checked {
+  background: var(--surface-raised);
+  border-color: var(--text);
+}
+input[role='switch']:checked::after {
+  background: var(--text);
+  transform: translateX(16px);
+}
+input[role='switch']:disabled {
+  cursor: not-allowed;
+  border: var(--line-soft);
 }
 
 .visually-hidden {
@@ -268,7 +310,7 @@ textarea.input {
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--border);
+  border-top: var(--line-soft);
 }
 .items > li {
   display: flex;
@@ -277,7 +319,7 @@ textarea.input {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-4) 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--line-soft);
 }
 .items .main {
   display: grid;
@@ -290,21 +332,23 @@ textarea.input {
 .msg-ok {
   color: var(--ok);
 }
+/* A card is a section with a dotted rule above it, not a box. Whitespace does the grouping. */
 .card {
   display: grid;
   gap: var(--space-4);
-  padding: var(--space-5);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  padding: var(--space-4) 0 0;
+  background: transparent;
+  border: 0;
+  border-top: var(--line-soft);
+  border-radius: 0;
 }
 .badge {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
+  min-height: 22px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-chip);
+  border: var(--line);
+  border-radius: 0;
   font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
@@ -323,15 +367,15 @@ textarea.input {
 }
 .badge.muted {
   color: var(--text-muted);
-  border-style: dashed;
+  border: var(--line-soft);
 }
 pre.code {
   margin: 0;
   padding: var(--space-4);
   overflow-x: auto;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  background: var(--surface);
+  border: var(--line-soft);
+  border-radius: 0;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   white-space: pre;
@@ -340,7 +384,7 @@ pre.code {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--line-soft);
 }
 .tabs button {
   min-height: 44px;
@@ -349,7 +393,7 @@ pre.code {
   color: var(--text-muted);
   background: transparent;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: 0;
 }
 .tabs button:hover {
   color: var(--text);
@@ -358,5 +402,5 @@ pre.code {
 .tabs button[aria-selected='true'] {
   color: var(--text);
   font-weight: 600;
-  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }

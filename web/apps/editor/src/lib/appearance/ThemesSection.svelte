@@ -134,7 +134,7 @@
       </div>
       {#if saveError}<p class="msg-err" role="alert">{saveError}</p>{/if}
     {:else}
-      <form class="card" onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={t('th.form')}>
+      <form class="formbox" onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={t('th.form')}>
         <label class="field">
           <span>{t('th.name')}</span>
           <input class="input mono" type="text" bind:value={draft.name} maxlength="32" aria-invalid={showProblems && problems.some((p) => p === 'th.err.name' || p === 'th.err.exists')} />
@@ -202,6 +202,10 @@
 </section>
 
 <style>
+  section {
+    padding-top: var(--space-6);
+    border-top: var(--line);
+  }
   h2 {
     margin: 0;
     font-size: 1rem;
@@ -215,6 +219,12 @@
     padding: 0;
     margin-bottom: var(--space-3);
     font-weight: 500;
+  }
+  .formbox {
+    display: grid;
+    gap: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: var(--line-soft);
   }
   .inline {
     grid-auto-flow: column;
@@ -238,8 +248,7 @@
     height: 44px;
     padding: 2px;
     background: transparent;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-control);
+    border: var(--line);
   }
   .hex {
     width: 8rem;
@@ -250,8 +259,7 @@
     padding: var(--space-5);
     background: var(--bg, #000);
     color: var(--text, #fff);
-    border: 1px solid var(--border-strong, #888);
-    border-radius: var(--radius-card);
+    border: 1px dotted var(--border-strong, #888);
   }
   .sample .muted {
     color: var(--text-muted, #aaa);
@@ -261,13 +269,11 @@
     padding: var(--space-2) var(--space-4);
     background: var(--accent, #e0763a);
     color: var(--accent-contrast, #000);
-    border-radius: var(--radius-control);
   }
   .pill {
     padding: 0 var(--space-3);
     background: var(--surface, #222);
-    border: 1px solid currentColor;
-    border-radius: var(--radius-chip);
+    border: 1px dotted currentColor;
   }
   .pill.ok {
     color: var(--ok, #5baf7a);

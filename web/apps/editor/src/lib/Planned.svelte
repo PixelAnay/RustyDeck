@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   let { items, label }: { items: string[]; label: string } = $props();
 </script>
 
@@ -20,11 +20,11 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border-top: 1px solid var(--border);
+    border-top: var(--line-soft);
   }
   li {
     padding: var(--space-3) 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--line-soft);
     color: var(--text-muted);
   }
 </style>

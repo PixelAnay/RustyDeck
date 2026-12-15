@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import type { Snippet } from 'svelte';
 
   let { title, lead, children }: { title: string; lead: string; children: Snippet } = $props();
@@ -23,15 +23,18 @@
   header {
     display: grid;
     gap: var(--space-2);
+    padding-bottom: var(--space-4);
+    border-bottom: var(--line-soft);
   }
   h1:focus {
     outline: none;
   }
   .lead {
     color: var(--text-muted);
+    max-width: 60ch;
   }
   .body {
     display: grid;
-    gap: var(--space-7);
+    gap: var(--space-6);
   }
 </style>

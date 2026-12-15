@@ -297,7 +297,7 @@
     display: grid;
     gap: var(--space-3);
     padding: var(--space-5) 0;
-    border-top: 1px solid var(--border);
+    border-top: var(--line-soft);
     list-style: none;
   }
   .head {
@@ -308,7 +308,7 @@
     gap: var(--space-3) var(--space-5);
   }
   .name {
-    font-size: 1rem;
+    font-size: 0.9375rem;
     font-weight: 600;
     overflow-wrap: anywhere;
   }
@@ -316,24 +316,22 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-3);
-    font-weight: 500;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
   }
-  /* The dot marks the real state next to its word: filled for online, hollow for offline, square for blocked. */
+  /* The marker sits next to its word: filled for online, hollow for offline, filled red for blocked. */
   .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    border: 2px solid var(--text-muted);
-    box-sizing: border-box;
+    width: 8px;
+    height: 8px;
+    box-shadow: inset 0 0 0 1px var(--text-muted);
   }
   [data-state='online'] .dot {
     background: var(--ok);
-    border-color: var(--ok);
+    box-shadow: inset 0 0 0 1px var(--ok);
   }
   [data-state='blocked'] .dot {
-    border-radius: 2px;
     background: var(--crit);
-    border-color: var(--crit);
+    box-shadow: inset 0 0 0 1px var(--crit);
   }
   [data-state='blocked'] .word {
     color: var(--crit);
@@ -392,9 +390,8 @@
   .confirm {
     display: grid;
     gap: var(--space-3);
-    padding: var(--space-4);
-    border: 1px solid var(--crit);
-    border-radius: var(--radius-card);
+    padding: var(--space-3) 0 var(--space-3) var(--space-4);
+    border-inline-start: 1px dotted var(--crit);
   }
   .confirm-title {
     font-weight: 600;

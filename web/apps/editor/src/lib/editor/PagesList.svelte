@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import type { EditorState } from '../editor.svelte';
   import { t } from '../i18n';
   import { allTemplates } from '../templates';
@@ -71,7 +71,14 @@
 <style>
   .pages {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-3);
+  }
+  h2 {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
   .list,
   .templates {
@@ -81,28 +88,26 @@
     list-style: none;
   }
   .list {
-    border-top: 1px solid var(--border);
+    border-top: var(--line-soft);
   }
   .page,
   .tpl {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-1) var(--space-3);
     width: 100%;
     min-height: 44px;
-    padding: var(--space-3) var(--space-3);
+    padding: var(--space-2) var(--space-3);
     font: inherit;
     color: var(--text);
     text-align: start;
     background: transparent;
     border: 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--line-soft);
+    border-radius: 0;
   }
   .tpl {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-    margin-top: var(--space-2);
     display: grid;
     gap: 0;
   }
@@ -114,7 +119,7 @@
   .tpl:active {
     background: var(--border);
   }
-  /* The current page carries the scale line tick (DESIGN.md 6) and a heavier weight, so it is not color alone. */
+  /* The current page gets a 3 px accent bar and a heavier weight, so it is not color alone. */
   .page[aria-current='page'] {
     font-weight: 600;
     background: var(--surface);
@@ -130,9 +135,8 @@
     font-weight: 400;
   }
   .tag {
-    padding: 0 var(--space-3);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-chip);
+    padding: 0 var(--space-2);
+    border: var(--line-soft);
   }
   .edit {
     display: grid;
@@ -147,21 +151,25 @@
     font-weight: 500;
   }
   input {
+    width: 100%;
     min-height: 44px;
     padding: 0 var(--space-4);
     font: inherit;
     color: var(--text);
     background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-control);
+    border: var(--line);
+    border-radius: 0;
+  }
+  input:focus-visible {
+    border-color: var(--accent);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
   .btn.small {
-    padding: 0 var(--space-4);
+    padding: 0 var(--space-3);
   }
   .danger {
     color: var(--crit);
@@ -176,3 +184,4 @@
     gap: var(--space-2);
   }
 </style>
+

@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import type { EditorState } from '../editor.svelte';
   import { t } from '../i18n';
   import { parseLayout } from '../layout';
@@ -65,11 +65,17 @@
     gap: var(--space-3);
     width: min(24rem, 90vw);
     margin-top: var(--space-2);
-    padding: var(--space-5);
+    padding: var(--space-4);
     background: var(--surface-raised);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-card);
+    border: var(--line);
     box-shadow: var(--shadow);
+  }
+  h2 {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
   ol {
     display: grid;
@@ -78,14 +84,14 @@
     list-style: none;
     max-height: 18rem;
     overflow: auto;
-    border-top: 1px solid var(--border);
+    border-top: var(--line-soft);
   }
   li {
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-3) 0;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-2) 0;
+    border-bottom: var(--line-soft);
   }
   .grow {
     flex: 1;
@@ -97,11 +103,10 @@
   }
   .tag {
     margin-inline-start: var(--space-3);
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-2);
     font-size: 0.75rem;
     color: var(--text-muted);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-chip);
+    border: var(--line-soft);
   }
   .btn.small {
     padding: 0 var(--space-4);

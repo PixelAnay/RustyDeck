@@ -344,7 +344,7 @@
     gap: var(--space-3);
     padding-bottom: var(--space-4);
     color: var(--text-muted);
-    border-bottom: 1px solid var(--border-strong);
+    border-bottom: var(--line);
   }
   .steps li::after {
     content: '';
@@ -379,10 +379,8 @@
     color: var(--text-muted);
   }
   .note {
-    padding: var(--space-4);
-    background: var(--surface);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-card);
+    padding: var(--space-4) 0;
+    border-block: var(--line-soft);
   }
   .error {
     color: var(--crit);
@@ -396,7 +394,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border-top: 1px solid var(--border);
+    border-top: var(--line-soft);
   }
   .checks li {
     display: grid;
@@ -404,27 +402,24 @@
     align-items: start;
     gap: var(--space-4);
     padding: var(--space-4) 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--line-soft);
   }
   .mark {
     width: 12px;
     height: 12px;
     margin-top: var(--space-3);
-    border: 2px solid var(--text-muted);
-    border-radius: 2px;
+    border: var(--line);
   }
   .done .mark {
     background: var(--ok);
     border-color: var(--ok);
   }
   .problem .mark {
+    background: var(--crit);
     border-color: var(--crit);
-    border-style: double;
-    border-width: 4px;
   }
   .working .mark {
-    border-color: var(--warn);
-    border-style: dashed;
+    border: 3px dotted var(--warn);
   }
   .label {
     font-weight: 600;
@@ -442,10 +437,8 @@
   .next {
     display: grid;
     gap: var(--space-4);
-    padding: var(--space-5);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
+    padding-top: var(--space-5);
+    border-top: var(--line);
   }
   .actions {
     display: flex;
@@ -484,15 +477,13 @@
     min-width: 0;
     padding: var(--space-4);
     background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-card);
+    border: var(--line);
   }
   .empty {
     grid-template-columns: auto 1fr;
     align-items: baseline;
     column-gap: var(--space-4);
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-control);
     background: transparent;
   }
   .empty .muted {
@@ -503,11 +494,11 @@
     background: var(--surface-raised);
   }
   .selected {
-    border-color: var(--text);
-    box-shadow: inset 0 -2px 0 var(--text);
+    border-color: var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
   .selected .look-name {
-    font-weight: 700;
+    font-weight: 600;
   }
   /* The radio is the control; it covers the card and the card draws the focus ring. */
   input[type='radio'] {
@@ -532,12 +523,10 @@
     aspect-ratio: 2 / 1;
     padding: 2px;
     background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
+    border: var(--line-soft);
   }
   .cell {
     background: var(--border-strong);
-    border-radius: 1px;
   }
 
   @media (max-width: 640px) {

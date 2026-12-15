@@ -184,6 +184,8 @@
   .wifi {
     display: grid;
     gap: var(--space-5);
+    padding-top: var(--space-6);
+    border-top: var(--line);
   }
   header {
     display: grid;
@@ -213,7 +215,7 @@
     display: grid;
     gap: var(--space-2);
     padding: var(--space-4) 0;
-    border-block: 1px solid var(--border);
+    border-block: var(--line-soft);
   }
   .check-title {
     font-size: 0.8125rem;
@@ -253,7 +255,7 @@
     justify-content: space-between;
     gap: var(--space-4);
     padding: var(--space-2) 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--line-soft);
   }
   .add {
     display: grid;

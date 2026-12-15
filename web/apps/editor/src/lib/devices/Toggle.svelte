@@ -62,8 +62,7 @@
     width: 44px;
     height: 26px;
     margin: 0;
-    border: 1px solid var(--border-strong);
-    border-radius: 13px;
+    border: var(--line);
     background: var(--surface);
     cursor: pointer;
     transition: background-color 80ms var(--ease);
@@ -75,7 +74,6 @@
     inset-inline-start: 3px;
     width: 18px;
     height: 18px;
-    border-radius: 50%;
     background: var(--text-muted);
     transition: inset-inline-start 80ms var(--ease);
   }
@@ -92,7 +90,6 @@
   }
   input:disabled {
     cursor: not-allowed;
-    border-style: dashed;
-    opacity: 0.6;
+    opacity: 0.5;
   }
 </style>

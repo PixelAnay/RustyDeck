@@ -73,6 +73,10 @@
 </section>
 
 <style>
+  section {
+    padding-top: var(--space-6);
+    border-top: var(--line);
+  }
   h2 {
     margin: 0;
     font-size: 1rem;
@@ -87,6 +91,5 @@
   }
   .upload.disabled {
     color: var(--text-muted);
-    border-style: dashed;
   }
 </style>

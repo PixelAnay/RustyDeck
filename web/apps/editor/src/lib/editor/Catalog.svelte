@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { CATEGORY_KEY, categories, filterCatalog, fold, manifests, type Category, type Manifest } from '../catalog';
   import type { EditorState } from '../editor.svelte';
   import { t } from '../i18n';
@@ -102,10 +102,17 @@
 <style>
   .catalog {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-3);
+  }
+  h2 {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
   h3 {
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 600;
     color: var(--text-muted);
   }
@@ -118,13 +125,17 @@
     font-weight: 500;
   }
   input {
+    width: 100%;
     min-height: 44px;
     padding: 0 var(--space-4);
     font: inherit;
     color: var(--text);
     background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-control);
+    border: var(--line);
+    border-radius: 0;
+  }
+  input:focus-visible {
+    border-color: var(--accent);
   }
   input::placeholder {
     color: var(--text-muted);
@@ -136,15 +147,16 @@
   }
   .chipbtn {
     min-height: 32px;
-    padding: 0 var(--space-4);
+    padding: 0 var(--space-3);
     font: inherit;
     font-size: 0.8125rem;
-    color: var(--text);
+    color: var(--text-muted);
     background: transparent;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-chip);
+    border: var(--line-soft);
+    border-radius: 0;
   }
   .chipbtn:hover {
+    color: var(--text);
     background: var(--surface-raised);
   }
   .chipbtn:active {
@@ -152,7 +164,8 @@
   }
   .chipbtn[aria-pressed='true'] {
     font-weight: 600;
-    border-color: var(--text);
+    color: var(--text);
+    border: var(--line);
     background: var(--surface-raised);
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -162,15 +175,15 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border-top: 1px solid var(--border);
+    border-top: var(--line-soft);
   }
   .item,
   .row {
     display: flex;
     gap: var(--space-3);
     align-items: center;
-    padding: var(--space-3) 0;
-    border-bottom: 1px solid var(--border);
+    padding: var(--space-2) 0;
+    border-bottom: var(--line-soft);
   }
   .item {
     align-items: flex-start;
@@ -195,12 +208,10 @@
     list-style: none;
   }
   .need {
-    padding: 0 var(--space-3);
-    color: var(--text);
+    padding: 0 var(--space-2);
+    color: var(--text-muted);
     font-size: 0.75rem;
-    font-weight: 500;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-chip);
+    border: var(--line-soft);
   }
   .note {
     color: var(--text-muted);
@@ -211,8 +222,7 @@
     gap: var(--space-3);
     justify-items: start;
     padding: var(--space-4);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-card);
+    border: var(--line);
     color: var(--text-muted);
   }
   .btn.small {
@@ -220,3 +230,4 @@
     padding: 0 var(--space-4);
   }
 </style>
+

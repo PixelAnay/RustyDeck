@@ -280,12 +280,10 @@
     padding: var(--space-6);
     color: var(--text);
     background: var(--surface-raised);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: var(--shadow);
+    border: var(--line);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.55);
+    background: rgb(0 0 0 / 0.6);
   }
   dialog[open] {
     display: grid;
@@ -364,7 +362,7 @@
   .scale {
     position: relative;
     height: 10px;
-    border-bottom: 1px solid var(--border-strong);
+    border-bottom: var(--line);
     background: repeating-linear-gradient(to right, var(--border-strong) 0 1px, transparent 1px 10%) bottom / 100% 6px no-repeat;
   }
   .scale::after {

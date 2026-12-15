@@ -180,7 +180,7 @@
   {:else if !file}
     <p class="hint" role="status">{t('auto.loading')}</p>
   {:else}
-    <div class="card" role="group" aria-label={t('rules.pause.title')}>
+    <div class="pause" role="group" aria-label={t('rules.pause.title')}>
       <div class="row">
         <strong>{paused && live ? t('rules.pause.on', { min: pauseMinutesLeft(live, now) }) : t('rules.pause.off')}</strong>
         {#if paused}
@@ -256,7 +256,7 @@
         </ul>
       </section>
     {:else}
-      <form class="card" onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={t(isNew ? 'rules.form.new' : 'rules.form.edit')}>
+      <form class="formbox" onsubmit={(e) => { e.preventDefault(); void save(); }} aria-label={t(isNew ? 'rules.form.new' : 'rules.form.edit')}>
         <p class="preview" role="status" aria-live="polite">{say(draft) || t('rules.incomplete')}</p>
 
         <label class="field">
@@ -374,6 +374,18 @@
 </div>
 
 <style>
+  .formbox {
+    display: grid;
+    gap: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: var(--line-soft);
+  }
+  .pause {
+    display: grid;
+    gap: var(--space-2);
+    padding-bottom: var(--space-4);
+    border-bottom: var(--line-soft);
+  }
   h3 {
     margin: 0;
     font-size: 1rem;
@@ -385,7 +397,7 @@
   .preview {
     padding: var(--space-4);
     background: var(--bg);
-    border-inline-start: 3px solid var(--accent);
+    border-inline-start: var(--line);
     font-weight: 500;
   }
   .narrow {

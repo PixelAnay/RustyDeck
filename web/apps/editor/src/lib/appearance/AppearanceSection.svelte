@@ -152,6 +152,10 @@
 </section>
 
 <style>
+  section {
+    padding-top: var(--space-6);
+    border-top: var(--line);
+  }
   h2 {
     margin: 0;
     font-size: 1rem;
@@ -172,17 +176,16 @@
     align-items: center;
     min-height: 44px;
     padding: 0 var(--space-5);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-control);
+    border: var(--line);
     background: var(--surface);
   }
   .pick:hover {
     background: var(--surface-raised);
   }
   .pick.selected {
-    border-color: var(--text);
+    border-color: var(--accent);
     font-weight: 600;
-    box-shadow: inset 0 -2px 0 var(--text);
+    box-shadow: inset 0 -2px 0 var(--accent);
   }
   .pick input {
     position: absolute;

@@ -61,6 +61,8 @@
   .usb {
     display: grid;
     gap: var(--space-4);
+    padding-top: var(--space-6);
+    border-top: var(--line);
   }
   header {
     display: grid;
@@ -83,7 +85,7 @@
     display: grid;
     gap: var(--space-1);
     padding: var(--space-3) 0;
-    border-top: 1px solid var(--border);
+    border-top: var(--line-soft);
   }
   .name {
     font-weight: 600;

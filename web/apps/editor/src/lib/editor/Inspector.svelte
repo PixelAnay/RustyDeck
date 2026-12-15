@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { manifestOf, pendingNeeds } from '../catalog';
   import type { EditorState } from '../editor.svelte';
   import { t } from '../i18n';
@@ -91,6 +91,11 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    padding-bottom: var(--space-3);
+    border-bottom: var(--line-soft);
+  }
+  h2 {
+    font-size: 0.9375rem;
   }
   h2:focus {
     outline: none;
@@ -100,7 +105,7 @@
   }
   .fields {
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-4);
   }
   .muted {
     color: var(--text-muted);
@@ -113,14 +118,14 @@
     padding: var(--space-3) var(--space-4);
     list-style: none;
     font-size: 0.8125rem;
-    border: 1px solid var(--warn);
-    border-radius: var(--radius-control);
+    border: var(--line);
+    border-color: var(--warn);
   }
   .advanced {
     display: grid;
     gap: var(--space-4);
-    border-top: 1px solid var(--border);
-    padding-top: var(--space-3);
+    border-top: var(--line-soft);
+    padding-top: var(--space-2);
   }
   .advanced summary {
     min-height: 44px;
@@ -129,12 +134,14 @@
     font-weight: 600;
   }
   .advanced[open] summary {
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--space-2);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-3);
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: var(--line-soft);
   }
   .btn.small {
     padding: 0 var(--space-4);
