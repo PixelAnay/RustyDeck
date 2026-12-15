@@ -1,3 +1,6 @@
+// Release builds run without a console window; a terminal start re-attaches to its terminal below.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -149,6 +152,8 @@ fn report_fatal(error: &anyhow::Error, dialog: bool) {
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    rd_platform_windows::console::attach_parent_console();
     let dialog = !std::env::args().any(|a| a == "--no-tray");
     let result = match parse_args() {
         Ok(None) => return ExitCode::SUCCESS,
